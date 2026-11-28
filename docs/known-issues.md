@@ -4,18 +4,16 @@
 
 ## P0：功能未生效
 
-### 1. 操作审计日志可能为空
+### 1. 操作审计日志 —— ✅ 已验证修复（2026-11-28）
 
-**现象**：后台「操作日志」页面（`写作台 → 操作日志`）查询 `/api/v1/admin/audit-logs` 返回 `[]`，即使刚做过新建权限、改角色等管理操作。
+代码已修复（提交 `6fd374a`，`startsWith('/admin/')` → `includes('/admin/')`），线上实测：
 
-**原因**：`backend/src/routes/rbac.ts` 里的 `onResponse` 钩子通过 `path.includes('/admin/')` 判断是否记录，代码已修复（提交 `6fd374a`，把 `startsWith('/admin/')` 改为 `includes('/admin/')`），但最后一次线上验证被打断，**尚未确认重启后是否生效**。
+```
+POST /api/v1/admin/permissions → 200
+GET  /api/v1/admin/audit-logs → [{action:"POST /api/v1/admin/permissions", actorEmail:"admin@...", ...}]
+```
 
-**验证方法**：
-1. 等 Render 部署完成（可用 `/api/v1/health` 的 `uptime` 判断刚重启过）
-2. 用管理员登录，随便新建一个权限
-3. `GET /api/v1/admin/audit-logs`，应能看到刚做的 `POST /api/v1/admin/permissions` 记录
-
-**若仍为空**：检查钩子是否被注册在 `/api/v1` 子路由作用域内、以及 `req.auth` 是否在 `onResponse` 阶段仍可读（必要时改为在各写接口里显式调用 `audit()`）。
+记录包含操作人、时间、操作路径与状态码，功能正常。测试权限 `audit:verify` 与 `audit:probe2` 已清理。
 
 ## P1：待完善的小问题
 
@@ -60,7 +58,7 @@ S3_PUBLIC_URL=...
 - **workers.dev 从我本地网络超时**：验证时我这边 curl 到 `*.workers.dev` 经常超时，是网络环境问题，用户浏览器正常。所有线上验证均以 Render 直连地址为准。
 - **Render 免费层冷启动**：15 分钟无请求后休眠，首次访问 30~50 秒，前端已有唤醒提示。
 - **管理员密码**：当前 `admin@heiqiaoba.com` 密码由用户自行修改为 `admin@123456`（旧密码 `eo9pWnWdpodPwyr4` 已失效，原因是我做改密端点验证时触发了重新哈希）。
-- **审计测试数据**：线上 `permissions` 表有测试期间创建的 `audit:probe` / `audit:test` 等记录（可删，`audit:probe2` 是最后一次验证时创建的）；本地测试库有 `test_guest` 角色。
+- **审计测试数据**：线上 `permissions` 表可能仍有测试期间创建的 `audit:probe` / `audit:test` 记录（`audit:verify` 与 `audit:probe2` 已清理）；本地测试库有 `test_guest` 角色。审计日志表会保留 2 条验证记录，属正常历史。
 - **旧 roadmap 已过时**：`docs/roadmap.md` 第六节仍说 sitemap 是静态的，实际已在提交 `2a688a4` 改为后端动态生成。
 
 ## 最近相关提交
