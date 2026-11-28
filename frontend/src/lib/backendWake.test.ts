@@ -45,7 +45,7 @@ describe('backendWake state machine', () => {
     const { backendWake } = await import('./backendWake');
     await backendWake.init();
     expect(backendWake.getState()).toBe('waking');
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 35; i++) {
       await vi.runOnlyPendingTimersAsync();
     }
     await vi.waitFor(() => expect(backendWake.getState()).toBe('failed'));

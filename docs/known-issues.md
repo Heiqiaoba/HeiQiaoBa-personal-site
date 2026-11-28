@@ -38,7 +38,7 @@ GET  /api/v1/admin/audit-logs → [{action:"POST /api/v1/admin/permissions", act
 ## P2：已知限制（非 bug）
 
 - **workers.dev 从我本地网络超时**：验证时我这边 curl 到 `*.workers.dev` 经常超时，是网络环境问题，用户浏览器正常。所有线上验证均以 Render 直连地址为准。
-- **Render 免费层冷启动**：15 分钟无请求后休眠，首次访问 30~50 秒，前端已有唤醒提示。
+- **Render 免费层冷启动**：已加 GitHub Actions 每 10 分钟保活（`.github/workflows/keep-alive.yml`），正常不再休眠；前端唤醒提示作为兜底（轮询上限 90 秒）。
 - **管理员密码**：当前 `admin@heiqiaoba.com` 密码由用户自行修改为 `admin@123456`（旧密码 `eo9pWnWdpodPwyr4` 已失效，原因是我做改密端点验证时触发了重新哈希）。
 - **审计测试数据**：线上测试权限 `audit:probe` / `audit:verify` / `audit:probe2` 已全部清理，权限表剩 18 个正常项；审计日志表保留 2 条验证记录，属正常历史。本地测试库有 `test_guest` 角色。
 - **旧 roadmap 已过时**：`docs/roadmap.md` 第六节仍说 sitemap 是静态的，实际已在提交 `2a688a4` 改为后端动态生成。

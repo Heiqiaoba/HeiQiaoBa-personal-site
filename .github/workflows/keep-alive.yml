@@ -1,0 +1,26 @@
+name: Keep Render backend awake / 保持后端唤醒
+
+# Render 免费层 15 分钟无请求会休眠；每 10 分钟请求一次 health 让它保持在线。
+# GitHub Actions 免费额度内完全够用（每月约 4300 分钟，此任务每月约 45 分钟）。
+on:
+  schedule:
+    # 每 10 分钟执行一次
+    - cron: '*/10 * * * *'
+  workflow_dispatch: # 允许手动触发，方便验证
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping backend health / 请求健康检查
+        run: |
+          echo "Pinging $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          response=$(curl -sS -L --max-time 45 -w "\n%{http_code}" \
+            "https://heiqiaoba-personal-site.onrender.com/api/v1/health")
+          http_code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | head -n -1)
+          echo "HTTP $http_code: $body"
+          if [ "$http_code" != "200" ]; then
+            echo "::warning::Backend returned HTTP $http_code (may be cold-starting)"
+          fi

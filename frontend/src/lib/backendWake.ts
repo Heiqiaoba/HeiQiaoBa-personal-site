@@ -20,7 +20,7 @@ import { queryClient } from './queryClient';
 export type WakeState = 'idle' | 'checking' | 'waking' | 'ok' | 'failed';
 
 const PROBE_INTERVAL = 3_000; // 轮询间隔
-const MAX_RETRIES = 20; // 最多 20 次 ≈ 60 秒，覆盖 30~50 秒冷启动
+const MAX_RETRIES = 30; // 最多 30 次 ≈ 90 秒，覆盖较慢的冷启动
 const PROBE_TIMEOUT = 8_000; // 单次探测超时
 
 class BackendWake {

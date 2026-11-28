@@ -151,17 +151,23 @@ DATABASE_URL='<Neon连接串>' node dist/db/create-admin.js <email> <name> '<pas
 针对 Render 免费层休眠唤醒，前端内置了全局监测（`src/lib/backendWake.ts` + `components/BackendWakeMonitor.tsx`）：
 
 - 进入页面后端正常 → **完全静默**，不打扰用户；
-- 首次探测失败，或浏览中 API 返回 5xx / 网络错误 → 显示「正在唤醒站点」提示，每 3 秒探测一次（最多 60 秒）；
+- 首次探测失败，或浏览中 API 返回网关错误（502/503/504）/ 网络错误 → 显示「正在唤醒站点」提示，每 3 秒探测一次（最多 90 秒）；
 - 恢复后**自动刷新**之前失败的数据查询，并显示一次「站点已就绪」短暂提示；
 - 超时则提示「暂时无法连接」，用户可稍后刷新。
 
 首页底部「站点状态」也接入了同一状态源，而非各自轮询。
 
-> 注意：`seed.ts` 没有种子数据，首页初始为空，登录后自行发布笔记即可。
+### 定时保活（GitHub Actions）
+
+为避免免费层休眠导致首个访客撞上 502，仓库自带 [`.github/workflows/keep-alive.yml`](../.github/workflows/keep-alive.yml)：每 10 分钟请求一次 `/api/v1/health`，让后端保持在线（免费额度内）。
+
+- 推送后自动生效；也可在 GitHub Actions 页面手动触发验证
+- 若将来后端地址变了，更新 workflow 里的 URL
+- 换付费 Render 实例后，可停用此 workflow（Settings → Actions → Disable）
 
 ## 已知限制与后续
 
-1. **Render 免费层休眠**：15 分钟无请求后停机，下次访问冷启动 30~50 秒，期间可能短暂 502，重试即可。介意就升级付费层（$7/月）。
+1. **Render 免费层休眠**：15 分钟无请求后停机。已通过 GitHub Actions 每 10 分钟保活（见上），正常不会休眠；若 Actions 停用，首个请求仍可能冷启动 30~50 秒。介意就升级付费层（$7/月）。
 2. **图片持久化**：默认 `local` 存在容器内，重启会丢。已实装 `S3Storage`——填 `STORAGE_DRIVER=s3` + 5 个 `S3_*` 变量（推荐 Cloudflare R2，免费 10GB）即可持久化。
 3. **workers.dev 域名**：国内访问偶有不稳定，正式使用建议绑定自己的域名（无需备案，Cloudflare 海外节点）。
 4. **数据库连接数**：Neon 免费层连接少，`DB_POOL_MAX=5` 已按此设置。
