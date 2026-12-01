@@ -62,7 +62,7 @@ pnpm dev
   - `/write` 概览 · `/write/articles` 文章管理 · `/write/drafts` 草稿箱 · `/write/new` 新建
 - **权限**：公开注册关闭；后端 `requirePermission` 是唯一安全边界。内置角色：`admin`（全部）、`viewer`（只读）、`guest`（无权限）
   - 管理员：由 `pnpm create-admin` 创建，可增删改
-  - 只读访客：由 `pnpm create-viewer` 创建，可浏览写作台各页面（权限/账户设置页除外），任何增删改接口都会被后端拒绝
+  - 只读访客：由 `pnpm create-viewer` 创建，可浏览概览/文章/草稿/图片/埋点/操作日志（用户/角色/权限管理和账户设置页不可见），任何增删改接口都会被后端拒绝
 
 ## 作者账号
 
@@ -87,7 +87,7 @@ pnpm create-admin <email> <name> <password>   # 密码至少 8 位
 登录页会展示该账号并提供「一键填入」。重建账号：`cd backend && pnpm create-viewer <email> <name> <password>`。
 要在登录页展示，需在后端环境变量配置 `DEMO_EMAIL` / `DEMO_PASSWORD`（见 `backend/.env.example`）。
 
-> 该账号密码公开是刻意设计：它能看到的页面（概览/文章/草稿/图片/埋点/用户/角色/操作日志）都是只读的；权限管理和账户设置页对它隐藏，写接口在后端直接 403。
+> 该账号密码公开是刻意设计：它能看到的页面（概览/文章/草稿/图片/埋点/操作日志）都是只读的；用户管理、角色管理、权限管理和账户设置页对它隐藏，写接口在后端直接 403。
 
 ## 脚手架保留的能力
 

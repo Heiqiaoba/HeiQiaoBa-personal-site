@@ -5,8 +5,9 @@
  * - 权限是按钮/接口级的最小单位，code 形如 `note:create`；
  * - 角色是一组权限的集合；用户表的 role 字段存角色 code；
  * - 内置角色 admin（全部权限）、guest（无权限）、viewer（只读）由 seed 幂等创建，均不可删除；
- * - viewer 角色只拥有全部 *:read 权限（不含 permission:read），用于公开的只读体验账号：
- *   能进写作台浏览各页面，但任何增删改接口都会被 requirePermission 守卫拒绝；
+ * - viewer 角色只拥有 note/image/analytics/audit 的 read 权限，用于公开的只读体验账号：
+ *   能进写作台浏览概览/文章/草稿/图片/埋点/操作日志，但看不到用户/角色/权限管理，
+ *   任何增删改接口都会被 requirePermission 守卫拒绝；
  * - 公共判定 hasPermission(userId, code)：先查用户 role，再查角色-权限关联。
  *   admin 角色恒有全部权限；未登录/无角色一律无权限。
  */
@@ -34,6 +35,12 @@ export const ALL_PERMISSIONS = [
   { code: 'permission:manage', name: '管理权限', description: '新增/编辑/删除权限点', group: 'system' },
   { code: 'audit:read', name: '查看操作日志', description: '查看管理员敏感操作记录', group: 'system' },
 ] as const;
+
+/**
+ * 只读访客角色拥有的权限：仅概览/文章/草稿/图片/埋点/操作日志的查看权限。
+ * 用户管理、角色管理、权限管理、账户设置均不开放。
+ */
+const VIEWER_PERMISSIONS = ['note:read', 'image:read', 'analytics:read', 'audit:read'] as const;
 
 /**
  * 幂等初始化：
@@ -95,14 +102,15 @@ export async function seedRbac() {
     await db.delete(schema.rolePermissions).where(eq(schema.rolePermissions.roleId, guest.id));
   }
 
-  // 6. viewer（只读）：授予除 permission:read 外的所有 *:read 权限
-  //    （权限管理页与账户设置页不对只读访客开放），每次 seed 都重建其权限集，
-  //    确保新增的只读权限自动生效、误授予的写权限被清除。
+  // 6. viewer（只读）：只授予下面这些只读权限，每次 seed 都重建其权限集，
+  //    确保误授予的写权限或额外读权限（如 user:read / role:read）被清除。
+  //    刻意不含：user:read（用户管理）、role:read（角色管理）、
+  //    permission:read（权限管理）、以及全部写权限。
   if (viewerRole) {
     const readPerms = await db
       .select({ id: schema.permissions.id })
       .from(schema.permissions)
-      .where(inArray(schema.permissions.code, ALL_PERMISSIONS.map((p) => p.code).filter((c) => c.endsWith(':read')).filter((c) => c !== 'permission:read')));
+      .where(inArray(schema.permissions.code, VIEWER_PERMISSIONS));
     await db.delete(schema.rolePermissions).where(eq(schema.rolePermissions.roleId, viewerRole.id));
     await db
       .insert(schema.rolePermissions)
