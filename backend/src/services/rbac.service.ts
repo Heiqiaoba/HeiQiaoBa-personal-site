@@ -4,7 +4,9 @@
  * 设计：
  * - 权限是按钮/接口级的最小单位，code 形如 `note:create`；
  * - 角色是一组权限的集合；用户表的 role 字段存角色 code；
- * - 内置角色 admin（全部权限）与 guest（无权限）由 seed 幂等创建，admin 不可删除；
+ * - 内置角色 admin（全部权限）、guest（无权限）、viewer（只读）由 seed 幂等创建，均不可删除；
+ * - viewer 角色只拥有全部 *:read 权限（不含 permission:read），用于公开的只读体验账号：
+ *   能进写作台浏览各页面，但任何增删改接口都会被 requirePermission 守卫拒绝；
  * - 公共判定 hasPermission(userId, code)：先查用户 role，再查角色-权限关联。
  *   admin 角色恒有全部权限；未登录/无角色一律无权限。
  */
@@ -66,10 +68,19 @@ export async function seedRbac() {
     .values({ id: crypto.randomUUID(), code: 'guest', name: '访客', description: '仅可阅读，无任何管理权限', system: 1 })
     .onConflictDoNothing({ target: schema.roles.code })
     .returning();
+  const [viewer] = await db
+    .insert(schema.roles)
+    .values({ id: crypto.randomUUID(), code: 'viewer', name: '只读访客', description: '可浏览写作台各页面，但不能做任何增删改', system: 1 })
+    .onConflictDoNothing({ target: schema.roles.code })
+    .returning();
 
-  const roles = await db.select().from(schema.roles).where(inArray(schema.roles.code, ['admin', 'guest']));
+  const roles = await db
+    .select()
+    .from(schema.roles)
+    .where(inArray(schema.roles.code, ['admin', 'guest', 'viewer']));
   const adminRole = admin ?? roles.find((r) => r.code === 'admin');
   const guestRole = guest ?? roles.find((r) => r.code === 'guest');
+  const viewerRole = viewer ?? roles.find((r) => r.code === 'viewer');
 
   // 4. admin 恒有全部当前权限（含本次新增的），onConflict 不覆盖已有
   if (adminRole) {
@@ -82,6 +93,21 @@ export async function seedRbac() {
   // 5. guest 首次创建时确保无权限（内置角色不可在 UI 编辑，保持空即可）
   if (guest) {
     await db.delete(schema.rolePermissions).where(eq(schema.rolePermissions.roleId, guest.id));
+  }
+
+  // 6. viewer（只读）：授予除 permission:read 外的所有 *:read 权限
+  //    （权限管理页与账户设置页不对只读访客开放），每次 seed 都重建其权限集，
+  //    确保新增的只读权限自动生效、误授予的写权限被清除。
+  if (viewerRole) {
+    const readPerms = await db
+      .select({ id: schema.permissions.id })
+      .from(schema.permissions)
+      .where(inArray(schema.permissions.code, ALL_PERMISSIONS.map((p) => p.code).filter((c) => c.endsWith(':read')).filter((c) => c !== 'permission:read')));
+    await db.delete(schema.rolePermissions).where(eq(schema.rolePermissions.roleId, viewerRole.id));
+    await db
+      .insert(schema.rolePermissions)
+      .values(readPerms.map((p) => ({ roleId: viewerRole.id, permissionId: p.id })))
+      .onConflictDoNothing();
   }
 }
 

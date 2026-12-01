@@ -22,13 +22,17 @@ const NAV: ReadonlyArray<{ to: string; key: NavKey; icon: string; end: boolean; 
   { to: '/write/roles', key: 'roles.title', icon: '◈', end: false, perm: 'role:read' },
   { to: '/write/permissions', key: 'perms.title', icon: '⚑', end: false, perm: 'permission:read' },
   { to: '/write/audit', key: 'audit.title', icon: '▣', end: false, perm: 'audit:read' },
-  { to: '/write/settings', key: 'settings.title', icon: '⚙', end: false, perm: null },
+  // 账户设置仅管理员可见（只读体验账号不显示）
+  { to: '/write/settings', key: 'settings.title', icon: '⚙', end: false, perm: '__admin__' },
 ];
 
 export function DeskLayout({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const { pathname } = useLocation();
-  const { has } = usePermissions();
+  const { has, isAdmin } = usePermissions();
+  const visibleNav = NAV.filter((item) =>
+    item.perm === null || (item.perm === '__admin__' ? isAdmin : has(item.perm)),
+  );
 
   return (
     <div className="desk-layout">
@@ -36,9 +40,10 @@ export function DeskLayout({ children }: { children: ReactNode }) {
         <div className="mb-8 flex items-center gap-2 px-3">
           <span className="text-xl text-[color:var(--brand)]">✦</span>
           <span className="text-base font-semibold text-gray-800">{t('nav.write')}</span>
+          {!isAdmin && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">{t('desk.readOnly')}</span>}
         </div>
         <nav className="flex flex-col gap-1">
-          {NAV.filter((item) => item.perm === null || has(item.perm)).map((item) => {
+          {visibleNav.map((item) => {
             const active = item.end ? pathname === item.to : pathname.startsWith(item.to);
             return (
               <Link

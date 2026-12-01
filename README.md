@@ -2,8 +2,10 @@
 
 仓库：https://github.com/Heiqiaoba/HeiQiaoBa-personal-site
 
+**🌐 在线访问：https://heiqiaoba-personal-site.a634086776.workers.dev/**
+
 由 [`create-project.sh`](../create-project.sh) 从全栈模板生成的项目骨架，现已实现博客核心功能。
-**公开注册已关闭**，仅作者账号可进入后台发布笔记。
+**公开注册已关闭**。作者账号可进入写作台发布笔记；另提供一个公开的只读体验账号（见下），供游客登录写作台浏览。
 
 ## 目录
 
@@ -56,9 +58,11 @@ pnpm dev
 
 - **前台**：首页/列表（vanBlog 风格文章卡片）、详情（目录 TOC、代码复制、阅读进度、上下篇）、深浅主题、中英双语
 - **编辑器**：ByteMD（vanBlog 同款内核）—— GFM / 数学公式 / 代码高亮 / 图片上传（本地 uploads/，经 /uploads/* 访问）
-- **写作台**：`/write` 独立后台布局（侧边栏），含概览统计、文章管理、草稿箱、分栏 Markdown 编辑器，仅管理员可见
+- **写作台**：`/write` 独立后台布局（侧边栏），含概览统计、文章管理、草稿箱、分栏 Markdown 编辑器
   - `/write` 概览 · `/write/articles` 文章管理 · `/write/drafts` 草稿箱 · `/write/new` 新建
-- **权限**：公开注册关闭；作者账号由 `pnpm create-admin` 创建，后端 `requireAdmin` 是唯一安全边界
+- **权限**：公开注册关闭；后端 `requirePermission` 是唯一安全边界。内置角色：`admin`（全部）、`viewer`（只读）、`guest`（无权限）
+  - 管理员：由 `pnpm create-admin` 创建，可增删改
+  - 只读访客：由 `pnpm create-viewer` 创建，可浏览写作台各页面（权限/账户设置页除外），任何增删改接口都会被后端拒绝
 
 ## 作者账号
 
@@ -70,7 +74,20 @@ pnpm create-admin <email> <name> <password>   # 密码至少 8 位
 ```
 
 创建后把输出的 `ADMIN_USER_ID` 配到 `.env` 的 `ADMIN_USER_IDS`（双保险）。
-当前本地开发账号：`admin@example.com` / `Admin@123456`（**登录后请尽快改密码**）。
+
+## 只读体验账号（公开）
+
+供游客登录写作台浏览，无任何增删改权限（后端逐接口校验）：
+
+```
+邮箱：viewer@heiqiaoba.com
+密码：ReadOnly@2026
+```
+
+登录页会展示该账号并提供「一键填入」。重建账号：`cd backend && pnpm create-viewer <email> <name> <password>`。
+要在登录页展示，需在后端环境变量配置 `DEMO_EMAIL` / `DEMO_PASSWORD`（见 `backend/.env.example`）。
+
+> 该账号密码公开是刻意设计：它能看到的页面（概览/文章/草稿/图片/埋点/用户/角色/操作日志）都是只读的；权限管理和账户设置页对它隐藏，写接口在后端直接 403。
 
 ## 脚手架保留的能力
 

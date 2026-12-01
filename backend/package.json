@@ -21,6 +21,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "set-role": "tsx src/db/set-role.ts",
     "create-admin": "tsx src/db/create-admin.ts",
+    "create-viewer": "tsx src/db/create-viewer.ts",
     "openapi:export": "ENABLE_DOCS=true tsx src/scripts/export-openapi.ts openapi.json"
   },
   "dependencies": {

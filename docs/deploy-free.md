@@ -63,6 +63,9 @@ CORS_ORIGIN=<前端 workers.dev 地址>
 DB_POOL_MAX=5
 ENABLE_DOCS=false
 LOG_LEVEL=info
+# 可选：公开只读体验账号（填了会在登录页展示；先运行 pnpm create-viewer 建账号）
+# DEMO_EMAIL=viewer@example.com
+# DEMO_PASSWORD=ReadOnly@2026
 # 可选：Giscus 评论（四项全填才启用，运行时生效，改后重启服务即可）
 # GISCUS_REPO=Heiqiaoba/repo
 # GISCUS_REPO_ID=R_xxx

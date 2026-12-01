@@ -40,6 +40,9 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
   S3_PUBLIC_URL: z.string().optional(),
+  /** 公开只读体验账号：填了会在登录页展示（密码公开，账号无写权限） */
+  DEMO_EMAIL: z.string().optional(),
+  DEMO_PASSWORD: z.string().optional(),
   /** Giscus 评论（四项都填才启用；运行时下发，前端无需重新构建） */
   GISCUS_REPO: z.string().optional(),
   GISCUS_REPO_ID: z.string().optional(),
