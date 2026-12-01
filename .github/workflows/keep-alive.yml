@@ -1,26 +1,30 @@
 name: Keep Render backend awake / 保持后端唤醒
 
-# Render 免费层 15 分钟无请求会休眠；每 10 分钟请求一次 health 让它保持在线。
-# GitHub Actions 免费额度内完全够用（每月约 4300 分钟，此任务每月约 45 分钟）。
+# Render 免费层 15 分钟无请求会休眠；定时请求 health 让它保持在线。
+# 注意：GitHub 免费账号的 schedule 会被限流，不保证准时/高频，
+# 因此本任务只作为补充手段；可靠保活建议用 cron-job.org（见 docs/deploy-free.md）。
 on:
   schedule:
-    # 每 10 分钟执行一次
     - cron: '*/10 * * * *'
   workflow_dispatch: # 允许手动触发，方便验证
 
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - name: Ping backend health / 请求健康检查
         run: |
           echo "Pinging $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          response=$(curl -sS -L --max-time 45 -w "\n%{http_code}" \
-            "https://heiqiaoba-personal-site.onrender.com/api/v1/health")
+          # 冷启动可能要 45~90 秒，超时放宽到 120 秒；
+          # `|| true` 确保超时不会让整个 job 失败（GitHub 默认 set -e）。
+          response=$(curl -sS -L --max-time 120 -w "\n%{http_code}" \
+            "https://heiqiaoba-personal-site.onrender.com/api/v1/health" 2>&1) || true
           http_code=$(echo "$response" | tail -n1)
           body=$(echo "$response" | head -n -1)
           echo "HTTP $http_code: $body"
           if [ "$http_code" != "200" ]; then
             echo "::warning::Backend returned HTTP $http_code (may be cold-starting)"
           fi
+          # 始终成功退出：保活探测失败只是记录，不该让 Actions 一片红
+          exit 0

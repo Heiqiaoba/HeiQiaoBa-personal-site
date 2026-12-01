@@ -157,17 +157,24 @@ DATABASE_URL='<Neon连接串>' node dist/db/create-admin.js <email> <name> '<pas
 
 首页底部「站点状态」也接入了同一状态源，而非各自轮询。
 
-### 定时保活（GitHub Actions）
+### 定时保活（推荐外部 cron 服务）
 
-为避免免费层休眠导致首个访客撞上 502，仓库自带 [`.github/workflows/keep-alive.yml`](../.github/workflows/keep-alive.yml)：每 10 分钟请求一次 `/api/v1/health`，让后端保持在线（免费额度内）。
+> ⚠️ **重要教训**：GitHub Actions 的 `schedule` 对免费账号**限流严重**——实测 57 小时只触发了 7 次（本应 340 次），远达不到"每 10 分钟"的要求，无法阻止 Render 休眠。仓库自带的 [`.github/workflows/keep-alive.yml`](../.github/workflows/keep-alive.yml) 仅作补充，已改为"超时 120 秒且永不失败"。
 
-- 推送后自动生效；也可在 GitHub Actions 页面手动触发验证
-- 若将来后端地址变了，更新 workflow 里的 URL
-- 换付费 Render 实例后，可停用此 workflow（Settings → Actions → Disable）
+**可靠的保活方案：外部 cron 服务（推荐 cron-job.org，免费）**
+
+1. 注册 https://cron-job.org （免费账号足够）
+2. 新建任务：
+   - URL：`https://heiqiaoba-personal-site.onrender.com/api/v1/health`
+   - 间隔：**每 10 分钟**（或 5 分钟更保险）
+   - 超时：设为 120 秒
+3. 保存并启用，任务历史里应能看到每 10 分钟一次 HTTP 200
+
+它不受 GitHub 限流影响，是真正准时的定时器。前端的唤醒提示仍保留作为兜底。
 
 ## 已知限制与后续
 
-1. **Render 免费层休眠**：15 分钟无请求后停机。已通过 GitHub Actions 每 10 分钟保活（见上），正常不会休眠；若 Actions 停用，首个请求仍可能冷启动 30~50 秒。介意就升级付费层（$7/月）。
+1. **Render 免费层休眠**：15 分钟无请求后停机。需用外部 cron（cron-job.org）保活；GitHub Actions 定时限流严重，不可靠（见上）。若不做保活，首个请求会冷启动 30~90 秒。介意就升级付费层（$7/月）。
 2. **图片持久化**：默认 `local` 存在容器内，重启会丢。已实装 `S3Storage`——填 `STORAGE_DRIVER=s3` + 5 个 `S3_*` 变量（推荐 Cloudflare R2，免费 10GB）即可持久化。
 3. **workers.dev 域名**：国内访问偶有不稳定，正式使用建议绑定自己的域名（无需备案，Cloudflare 海外节点）。
 4. **数据库连接数**：Neon 免费层连接少，`DB_POOL_MAX=5` 已按此设置。
