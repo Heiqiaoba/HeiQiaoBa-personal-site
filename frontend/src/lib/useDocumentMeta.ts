@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 type MetaOptions = {
   title: string;
   description?: string;
+  image?: string;
   jsonLd?: Record<string, unknown>;
 };
 
@@ -21,13 +22,19 @@ function setMeta(selector: string, attr: string, key: string, content: string) {
   el.content = content;
 }
 
-export function useDocumentMeta({ title, description, jsonLd }: MetaOptions) {
+export function useDocumentMeta({ title, description, image, jsonLd }: MetaOptions) {
   useEffect(() => {
     const desc = description ?? '黑巧巴笔记 —— 记录想法、项目与日常的安静角落';
     document.title = title;
     setMeta('meta[name="description"]', 'name', 'description', desc);
     setMeta('meta[property="og:title"]', 'property', 'og:title', title);
     setMeta('meta[property="og:description"]', 'property', 'og:description', desc);
+    if (image) {
+      // og:image 需要绝对 URL；相对路径按当前站点补全
+      const absolute = new URL(image, window.location.origin).toString();
+      setMeta('meta[property="og:image"]', 'property', 'og:image', absolute);
+      setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', absolute);
+    }
 
     const id = 'page-jsonld';
     document.getElementById(id)?.remove();
@@ -38,5 +45,5 @@ export function useDocumentMeta({ title, description, jsonLd }: MetaOptions) {
       script.text = JSON.stringify(jsonLd);
       document.head.appendChild(script);
     }
-  }, [title, description, jsonLd]);
+  }, [title, description, image, jsonLd]);
 }

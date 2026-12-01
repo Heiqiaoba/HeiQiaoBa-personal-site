@@ -82,9 +82,13 @@ export function Home() {
             {notes?.items.map((note, i) => (
               <Link key={note.id} to={`/notes/${note.slug}`}
                 className="group flex flex-col rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] p-5 no-underline transition-shadow hover:shadow-md">
-                <div className="mb-3 flex h-24 items-center justify-center rounded-lg bg-gradient-to-br from-blue-50 to-cyan-50 text-3xl dark:from-slate-800 dark:to-slate-700">
-                  {['✦', '◈', '❋', '✧', '◐', '✎'][i % 6]}
-                </div>
+                {note.coverImage ? (
+                  <img src={note.coverImage} alt={note.title} className="mb-3 h-24 w-full rounded-lg object-cover" />
+                ) : (
+                  <div className="mb-3 flex h-24 items-center justify-center rounded-lg bg-gradient-to-br from-blue-50 to-cyan-50 text-3xl dark:from-slate-800 dark:to-slate-700">
+                    {['✦', '◈', '❋', '✧', '◐', '✎'][i % 6]}
+                  </div>
+                )}
                 <Title level={4} className="!mb-2 !text-base !leading-snug !text-[color:var(--text)] group-hover:!text-[color:var(--brand)]">
                   {note.title}
                 </Title>

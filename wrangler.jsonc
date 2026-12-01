@@ -11,6 +11,6 @@
     "directory": "./frontend/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api", "/api/*", "/uploads/*", "/feed.xml"]
+    "run_worker_first": ["/api", "/api/*", "/uploads/*", "/feed.xml", "/notes/*"]
   }
 }

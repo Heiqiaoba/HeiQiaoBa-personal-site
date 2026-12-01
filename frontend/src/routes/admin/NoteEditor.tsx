@@ -3,7 +3,7 @@
  * Ctrl/Cmd+S 保存，slug 自动生成，字数与阅读时间统计。
  */
 import { useI18n } from '@/i18n';
-import { useAdminNote, useCreateNote, useUpdateNote } from '@/api/notes';
+import { useAdminNote, useCreateNote, useImages, useUpdateNote } from '@/api/notes';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { Button, Form, Input, Select, Space, Spin, Typography, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
@@ -15,6 +15,7 @@ type FormValues = {
   slug: string;
   title: string;
   summary?: string;
+  coverImage?: string;
   content: string;
   status: 'draft' | 'published';
   tags?: string[];
@@ -33,6 +34,7 @@ export function NoteEditor() {
   const [form] = Form.useForm<FormValues>();
   const isNew = !id;
   const { data: note, isLoading } = useAdminNote(id ?? '');
+  const { data: images } = useImages();
   const create = useCreateNote();
   const update = useUpdateNote();
   const [ready, setReady] = useState(isNew);
@@ -46,7 +48,7 @@ export function NoteEditor() {
       // 优先恢复本地草稿（若比服务器内容更新），否则用服务器内容
       let initial = {
         slug: note.slug, title: note.title, summary: note.summary,
-        content: note.content, status: note.status, tags: note.tags,
+        coverImage: note.coverImage, content: note.content, status: note.status, tags: note.tags,
       };
       try {
         const cached = JSON.parse(localStorage.getItem(draftKey) ?? 'null');
@@ -85,6 +87,7 @@ export function NoteEditor() {
     // 所以必须显式带上，否则提交时是 undefined → 后端 400。
     const payload = {
       slug: values.slug, title: values.title, summary: values.summary ?? '',
+      coverImage: values.coverImage ?? '',
       content: content || values.content || '', status: values.status, tags: values.tags ?? [],
     };
     try {
@@ -148,6 +151,25 @@ export function NoteEditor() {
             </div>
             <Form.Item label={t('admin.summary')} name="summary">
               <Input.TextArea rows={2} maxLength={500} />
+            </Form.Item>
+            <Form.Item label={t('admin.coverImage')} name="coverImage">
+              <Select
+                allowClear
+                showSearch
+                placeholder={t('admin.coverImageHint')}
+                optionFilterProp="label"
+                options={images?.map((img) => ({ value: img.url, label: img.name })) ?? []}
+              />
+            </Form.Item>
+            <Form.Item noStyle shouldUpdate={(prev, cur) => prev.coverImage !== cur.coverImage}>
+              {({ getFieldValue }) => {
+                const cover = getFieldValue('coverImage') as string | undefined;
+                return cover ? (
+                  <div className="mb-4">
+                    <img src={cover} alt="cover" className="h-32 rounded-lg object-cover" />
+                  </div>
+                ) : null;
+              }}
             </Form.Item>
             <div className="grid gap-4 sm:grid-cols-2">
               <Form.Item label={t('admin.status')} name="status">

@@ -15,6 +15,8 @@ export const notes = pgTable(
     slug: text('slug').notNull().unique(),
     title: text('title').notNull(),
     summary: text('summary').notNull().default(''),
+    /** 封面图 URL（可选）：来自图片上传，空字符串表示未设置 */
+    coverImage: text('cover_image').notNull().default(''),
     content: text('content').notNull(),
     status: text('status').notNull().default('draft'),
     viewCount: integer('view_count').notNull().default(0),

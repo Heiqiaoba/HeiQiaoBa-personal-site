@@ -18,6 +18,7 @@ function toDTO(row: NoteRow, tagNames: string[], likeCount = 0): Note {
     slug: row.slug,
     title: row.title,
     summary: row.summary,
+    coverImage: row.coverImage,
     content: row.content,
     status: row.status as Note['status'],
     viewCount: row.viewCount,
@@ -200,6 +201,7 @@ export async function createNote(input: CreateNoteInput): Promise<Note> {
     slug: input.slug,
     title: input.title,
     summary: input.summary,
+    coverImage: input.coverImage,
     content: input.content,
     status: input.status,
     publishedAt,
@@ -218,6 +220,7 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<No
   if (input.slug !== undefined) patch.slug = input.slug;
   if (input.title !== undefined) patch.title = input.title;
   if (input.summary !== undefined) patch.summary = input.summary;
+  if (input.coverImage !== undefined) patch.coverImage = input.coverImage;
   if (input.content !== undefined) patch.content = input.content;
   if (input.status !== undefined) {
     patch.status = input.status;

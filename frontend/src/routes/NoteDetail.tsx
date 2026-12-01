@@ -85,12 +85,14 @@ export function NoteDetail() {
   useDocumentMeta({
     title: note ? `${note.title} · 黑巧巴笔记` : '黑巧巴笔记',
     description: note?.summary || undefined,
+    image: note?.coverImage || undefined,
     jsonLd: note
       ? {
           '@context': 'https://schema.org',
           '@type': 'BlogPosting',
           headline: note.title,
           description: note.summary,
+          image: note.coverImage || undefined,
           datePublished: note.publishedAt ?? note.createdAt,
           dateModified: note.updatedAt,
           author: { '@type': 'Person', name: '黑巧巴' },
@@ -121,6 +123,9 @@ export function NoteDetail() {
             </Can>
           </div>
           <Title level={1} className="!mb-3 !text-[2.2rem] !leading-tight">{note.title}</Title>
+          {note.coverImage && (
+            <img src={note.coverImage} alt={note.title} className="mb-6 max-h-80 w-full rounded-xl object-cover" />
+          )}
           <div className="mb-6 flex flex-wrap items-center gap-2">
             {note.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)}
             {note.publishedAt && (
