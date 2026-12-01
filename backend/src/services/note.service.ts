@@ -19,6 +19,8 @@ function toDTO(row: NoteRow, tagNames: string[], likeCount = 0): Note {
     title: row.title,
     summary: row.summary,
     coverImage: row.coverImage,
+    series: row.series,
+    isPinned: row.isPinned === 1,
     content: row.content,
     status: row.status as Note['status'],
     viewCount: row.viewCount,
@@ -110,7 +112,10 @@ export async function listNotes(query: NoteListQuery, publicOnly: boolean) {
           : schema.notes.publishedAt;
   const orderFn = query.sortOrder === 'asc' ? asc : desc;
   // 次要排序：按 id 保证分页稳定性，避免同值字段导致记录漂移
-  const orderBy = [orderFn(sortColumn), desc(schema.notes.id)];
+  // 置顶优先（仅公开列表；管理端保持原有排序以便管理）
+  const orderBy = publicOnly
+    ? [desc(schema.notes.isPinned), orderFn(sortColumn), desc(schema.notes.id)]
+    : [orderFn(sortColumn), desc(schema.notes.id)];
 
   const countRows = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -202,6 +207,8 @@ export async function createNote(input: CreateNoteInput): Promise<Note> {
     title: input.title,
     summary: input.summary,
     coverImage: input.coverImage,
+    series: input.series,
+    isPinned: input.isPinned ? 1 : 0,
     content: input.content,
     status: input.status,
     publishedAt,
@@ -212,15 +219,41 @@ export async function createNote(input: CreateNoteInput): Promise<Note> {
   return getNoteBySlug(input.slug, false);
 }
 
+/** 保存一个历史版本（只保留最近 20 版） */
+async function snapshotVersion(row: NoteRow): Promise<void> {
+  await db.insert(schema.noteVersions).values({
+    id: crypto.randomUUID(),
+    noteId: row.id,
+    title: row.title,
+    summary: row.summary,
+    coverImage: row.coverImage,
+    content: row.content,
+  });
+  // 清理旧版本：按创建时间倒序保留最近 20 版
+  const versions = await db
+    .select({ id: schema.noteVersions.id })
+    .from(schema.noteVersions)
+    .where(eq(schema.noteVersions.noteId, row.id))
+    .orderBy(desc(schema.noteVersions.createdAt));
+  const stale = versions.slice(20).map((v) => v.id);
+  if (stale.length) {
+    await db.delete(schema.noteVersions).where(inArray(schema.noteVersions.id, stale));
+  }
+}
+
 /** 更新笔记 */
 export async function updateNote(id: string, input: UpdateNoteInput): Promise<Note> {
   const [existing] = await db.select().from(schema.notes).where(eq(schema.notes.id, id)).limit(1);
   if (!existing) throw Errors.notFound('Note not found');
+  // 内容/元数据发生变化时先留一版历史（纯状态切换也算一次保存）
+  await snapshotVersion(existing);
   const patch: Partial<typeof schema.notes.$inferInsert> = { updatedAt: new Date() };
   if (input.slug !== undefined) patch.slug = input.slug;
   if (input.title !== undefined) patch.title = input.title;
   if (input.summary !== undefined) patch.summary = input.summary;
   if (input.coverImage !== undefined) patch.coverImage = input.coverImage;
+  if (input.series !== undefined) patch.series = input.series;
+  if (input.isPinned !== undefined) patch.isPinned = input.isPinned ? 1 : 0;
   if (input.content !== undefined) patch.content = input.content;
   if (input.status !== undefined) {
     patch.status = input.status;
@@ -297,4 +330,151 @@ export async function listTags() {
     .where(eq(schema.notes.status, 'published'))
     .groupBy(schema.tags.name)
     .orderBy(desc(sql`count(*)`));
+}
+
+// ============================================================
+// 版本历史
+// ============================================================
+
+export type NoteVersion = {
+  id: string;
+  noteId: string;
+  title: string;
+  summary: string;
+  coverImage: string;
+  content: string;
+  createdAt: string;
+};
+
+/** 列出某笔记的历史版本（最近 20 版，倒序） */
+export async function listVersions(noteId: string): Promise<NoteVersion[]> {
+  const rows = await db
+    .select()
+    .from(schema.noteVersions)
+    .where(eq(schema.noteVersions.noteId, noteId))
+    .orderBy(desc(schema.noteVersions.createdAt))
+    .limit(20);
+  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+}
+
+/**
+ * 恢复某个历史版本：先把当前内容存为一版（可再恢复回来），
+ * 再用历史版本的内容覆盖当前笔记。
+ */
+export async function restoreVersion(noteId: string, versionId: string): Promise<Note> {
+  const [row] = await db.select().from(schema.notes).where(eq(schema.notes.id, noteId)).limit(1);
+  if (!row) throw Errors.notFound('Note not found');
+  const [version] = await db
+    .select()
+    .from(schema.noteVersions)
+    .where(and(eq(schema.noteVersions.id, versionId), eq(schema.noteVersions.noteId, noteId)))
+    .limit(1);
+  if (!version) throw Errors.notFound('Version not found');
+  await snapshotVersion(row);
+  await db
+    .update(schema.notes)
+    .set({
+      title: version.title,
+      summary: version.summary,
+      coverImage: version.coverImage,
+      content: version.content,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.notes.id, noteId));
+  return getNoteById(noteId);
+}
+
+// ============================================================
+// 导入 / 导出（Markdown + frontmatter）
+// ============================================================
+
+/** 把一篇笔记序列化为带 frontmatter 的 Markdown */
+export function noteToMarkdown(note: Note): string {
+  const fm = [
+    '---',
+    `title: ${note.title}`,
+    `slug: ${note.slug}`,
+    `summary: ${note.summary}`,
+    `series: ${note.series}`,
+    `status: ${note.status}`,
+    `tags: [${note.tags.map((t) => JSON.stringify(t)).join(', ')}]`,
+    `coverImage: ${note.coverImage}`,
+    '---',
+  ].join('\n');
+  return `${fm}\n\n${note.content}\n`;
+}
+
+/** 导出全部笔记（含草稿）为一个 Markdown 文件文本 */
+export async function exportAllMarkdown(): Promise<string> {
+  const all = await db.select().from(schema.notes).orderBy(desc(schema.notes.createdAt));
+  const tagMap = await tagsForNotes(all.map((r) => r.id));
+  return all
+    .map((row) => noteToMarkdown(toDTO(row, tagMap.get(row.id) ?? [])))
+    .join('\n\n');
+}
+
+/**
+ * 极简 frontmatter 解析：只支持 key: value 与 tags: [a, b]，不引入 YAML 依赖。
+ * 返回解析后的字段与正文；无 frontmatter 时 title/slug 由调用方生成。
+ */
+export function parseMarkdownDocument(md: string): {
+  meta: Partial<CreateNoteInput>;
+  content: string;
+} {
+  const text = md.replace(/^\uFEFF/, '').trim();
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!match) return { meta: {}, content: text };
+  const meta: Record<string, string | string[]> = {};
+  for (const line of match[1]!.split(/\r?\n/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const key = line.slice(0, idx).trim();
+    const raw = line.slice(idx + 1).trim();
+    if (key === 'tags' && raw.startsWith('[') && raw.endsWith(']')) {
+      meta[key] = raw.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+    } else {
+      meta[key] = raw.replace(/^["']|["']$/g, '');
+    }
+  }
+  return {
+    meta: {
+      ...(meta.title ? { title: String(meta.title) } : {}),
+      ...(meta.slug ? { slug: String(meta.slug) } : {}),
+      ...(meta.summary ? { summary: String(meta.summary) } : {}),
+      ...(meta.series ? { series: String(meta.series) } : {}),
+      ...(meta.coverImage ? { coverImage: String(meta.coverImage) } : {}),
+      ...(meta.status === 'published' || meta.status === 'draft' ? { status: meta.status } : {}),
+      ...(Array.isArray(meta.tags) ? { tags: meta.tags } : {}),
+    } as Partial<CreateNoteInput>,
+    content: match[2]!.trim(),
+  };
+}
+
+/** 从 Markdown 文档批量导入笔记；每篇需有 frontmatter（至少 title），slug 冲突时自动加后缀 */
+export async function importMarkdown(markdown: string): Promise<{ imported: number; skipped: number }> {
+  // 按 frontmatter 分隔符切分文档：以 "---\ntitle:" 开头的新段落为一篇
+  const parts = markdown.split(/\n(?=---\s*\r?\ntitle:)/).filter((p) => p.trim());
+  let imported = 0;
+  let skipped = 0;
+  for (const part of parts) {
+    const { meta, content } = parseMarkdownDocument(part);
+    if (!meta.title || !content) { skipped++; continue; }
+    let slug = meta.slug || meta.title.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-') || 'note';
+    // slug 唯一性：冲突则加短随机后缀
+    const exists = await db.select({ id: schema.notes.id }).from(schema.notes).where(eq(schema.notes.slug, slug)).limit(1);
+    if (exists.length) slug = `${slug}-${crypto.randomUUID().slice(0, 6)}`;
+    await createNote({
+      slug,
+      title: meta.title,
+      summary: meta.summary ?? '',
+      coverImage: meta.coverImage ?? '',
+      series: meta.series ?? '',
+      isPinned: false,
+      status: meta.status ?? 'draft',
+      tags: meta.tags ?? [],
+      content,
+    });
+    imported++;
+  }
+  return { imported, skipped };
 }

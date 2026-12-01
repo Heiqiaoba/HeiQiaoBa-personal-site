@@ -19,6 +19,7 @@ import css from 'highlight.js/lib/languages/css';
 import xml from 'highlight.js/lib/languages/xml';
 import { message } from 'antd';
 import { useMemo, useState, type ReactNode } from 'react';
+import { MermaidBlock } from './MermaidBlock';
 
 /** 只注册博客实际会用到的语言，避免把 37 种 common 语言（~950KB）打进 bundle */
 const LANGUAGES = { bash, javascript, js: javascript, typescript, ts: typescript, json, markdown, md: markdown, sql, css, xml, html: xml };
@@ -34,9 +35,12 @@ function languageOf(className?: string): string | undefined {
 /** 代码块：自带语言标签和复制按钮（React 组件，定位稳定） */
 function CodeBlock({ children, className }: { children: ReactNode; className?: string }) {
   const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   // 取 pure text：react-markdown 传入的 children 可能是多行 <code> 节点
   const text = extractText(children);
   const lang = languageOf(className);
+  const lineCount = text.split('\n').length;
+  const foldable = lineCount > 20;
 
   const onCopy = async () => {
     try {
@@ -53,17 +57,29 @@ function CodeBlock({ children, className }: { children: ReactNode; className?: s
     <div className="code-block group relative my-5 overflow-hidden rounded-lg bg-[#1f2937]">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-1.5">
         <span className="text-xs text-gray-400">{lang ?? 'text'}</span>
-        <button
-          type="button"
-          onClick={() => void onCopy()}
-          className="rounded px-2 py-0.5 text-xs text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
-        >
-          {copied ? '✓ 已复制' : '复制'}
-        </button>
+        <span className="flex items-center gap-1">
+          {foldable && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="rounded px-2 py-0.5 text-xs text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {expanded ? '收起' : `展开 (${lineCount} 行)`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void onCopy()}
+            className="rounded px-2 py-0.5 text-xs text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            {copied ? '✓ 已复制' : '复制'}
+          </button>
+        </span>
       </div>
-      <pre className="!m-0 !overflow-x-auto !bg-transparent !p-4 !text-sm">
+      <pre className={`!m-0 !overflow-x-auto !bg-transparent !p-4 !text-sm ${foldable && !expanded ? 'max-h-[420px] overflow-y-hidden' : ''}`}>
         <code className={className}>{children}</code>
       </pre>
+      {foldable && !expanded && <div className="h-8 bg-gradient-to-b from-transparent to-[#1f2937]" />}
     </div>
   );
 }
@@ -96,6 +112,9 @@ export function MarkdownView({ content }: { content: string }) {
             const child = Array.isArray(children) ? children[0] : children;
             if (child && typeof child === 'object' && 'props' in child) {
               const props = (child as { props: { className?: string; children?: ReactNode } }).props;
+              if (languageOf(props.className) === 'mermaid') {
+                return <MermaidBlock chart={extractText(props.children)} />;
+              }
               return <CodeBlock className={props.className}>{props.children}</CodeBlock>;
             }
             return <CodeBlock>{children}</CodeBlock>;

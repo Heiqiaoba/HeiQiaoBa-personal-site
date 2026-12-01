@@ -71,6 +71,20 @@
       "when": 1796091747444,
       "tag": "0009_add_note_cover_image",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796113339500,
+      "tag": "0010_add_series_pinned",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796113649772,
+      "tag": "0011_add_note_versions",
+      "breakpoints": true
     }
   ]
 }

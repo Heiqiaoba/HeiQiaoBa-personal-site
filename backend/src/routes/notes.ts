@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 const idParam = z.object({ id: z.string().min(1) });
 const slugParam = z.object({ slug: z.string().min(1) });
+const importBody = z.object({ markdown: z.string().min(1) });
 
 /** 点赞限流：同一 visitorId 每分钟最多 60 次，防刷；key 取 visitorId 而非 IP */
 const likeRateLimit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
@@ -77,6 +78,30 @@ export async function noteRoutes(app: FastifyInstance) {
     const { id } = parseParams(idParam, req);
     const input = parseBody(updateNoteSchema, req);
     return noteService.updateNote(id, input);
+  });
+
+  // ---- 导入 / 导出（管理端）----
+  app.get('/admin/notes/export.md', { onRequest: [requirePermission('note:read')] }, async (_req, reply) => {
+    const md = await noteService.exportAllMarkdown();
+    reply.header('content-disposition', 'attachment; filename="notes-export.md"');
+    reply.type('text/markdown; charset=utf-8');
+    return md;
+  });
+
+  app.post('/admin/notes/import', { onRequest: [requirePermission('note:create')] }, async (req) => {
+    const { markdown } = parseBody(importBody, req);
+    return noteService.importMarkdown(markdown);
+  });
+
+  // 版本历史（管理端）
+  const versionIdParam = z.object({ id: z.string().min(1), versionId: z.string().min(1) });
+  app.get('/admin/notes/:id/versions', { onRequest: [requirePermission('note:read')] }, async (req) => {
+    const { id } = parseParams(idParam, req);
+    return noteService.listVersions(id);
+  });
+  app.post('/admin/notes/:id/versions/:versionId/restore', { onRequest: [requirePermission('note:update')] }, async (req) => {
+    const { id, versionId } = parseParams(versionIdParam, req);
+    return noteService.restoreVersion(id, versionId);
   });
 
   app.delete('/admin/notes/:id', { onRequest: [requirePermission('note:delete')] }, async (req, reply) => {

@@ -166,3 +166,54 @@ export function usePublishNote() {
     },
   });
 }
+
+// ---- 版本历史（管理端） ----
+export type NoteVersion = {
+  id: string;
+  noteId: string;
+  title: string;
+  summary: string;
+  coverImage: string;
+  content: string;
+  createdAt: string;
+};
+export function useNoteVersions(noteId: string | undefined) {
+  return useQuery({
+    queryKey: ['note-versions', noteId],
+    queryFn: () => api.get<NoteVersion[]>(`/admin/notes/${noteId}/versions`),
+    enabled: !!noteId,
+  });
+}
+export function useRestoreVersion(noteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (versionId: string) => api.post<Note>(`/admin/notes/${noteId}/versions/${versionId}/restore`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['note-versions', noteId] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'note', noteId] });
+      void qc.invalidateQueries({ queryKey: ['notes'] });
+    },
+  });
+}
+
+// ---- 导入 / 导出 ----
+export function useImportNotes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (markdown: string) => api.post<{ imported: number; skipped: number }>('/admin/notes/import', { markdown }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['admin', 'notes'] });
+      void qc.invalidateQueries({ queryKey: ['tags'] });
+    },
+  });
+}
+/** 导出全部笔记为 Markdown 文件（直接触发浏览器下载） */
+export async function exportNotes(): Promise<void> {
+  const data = await api.get<Blob>('/admin/notes/export.md', { responseType: 'blob' });
+  const url = URL.createObjectURL(data);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `notes-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

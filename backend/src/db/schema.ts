@@ -17,6 +17,10 @@ export const notes = pgTable(
     summary: text('summary').notNull().default(''),
     /** 封面图 URL（可选）：来自图片上传，空字符串表示未设置 */
     coverImage: text('cover_image').notNull().default(''),
+    /** 系列名（可选）：同一系列的文章在详情页显示系列导航 */
+    series: text('series').notNull().default(''),
+    /** 是否置顶：置顶文章在列表/首页优先展示 */
+    isPinned: integer('is_pinned').notNull().default(0),
     content: text('content').notNull(),
     status: text('status').notNull().default('draft'),
     viewCount: integer('view_count').notNull().default(0),
@@ -68,6 +72,26 @@ export const likes = pgTable(
     uniqueIndex('likes_note_user_unique').on(table.noteId, table.userId),
     index('likes_note_idx').on(table.noteId),
   ],
+);
+
+/**
+ * 笔记版本历史：每次保存笔记时快照正文与元数据，误改/误删可恢复到历史版本。
+ * 只保留最近 N 版（由服务层清理），避免无限增长。
+ */
+export const noteVersions = pgTable(
+  'note_versions',
+  {
+    id: text('id').primaryKey(),
+    noteId: text('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    summary: text('summary').notNull().default(''),
+    coverImage: text('cover_image').notNull().default(''),
+    content: text('content').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('note_versions_note_idx').on(table.noteId)],
 );
 
 /**

@@ -4,6 +4,7 @@
 import { useI18n } from '@/i18n';
 import { useNotes, useTags } from '@/api/notes';
 import { Highlight } from '@/components/Highlight';
+import { readMinutes } from '@/lib/reading';
 import { Button, Input, Pagination, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -89,7 +90,7 @@ export function Notes() {
               <div className="flex flex-wrap items-center gap-2">
                 {note.tags.slice(0, 2).map((x) => <Tag key={x} className="!text-xs">{x}</Tag>)}
                 <Text className="!text-xs !text-[color:var(--text-muted)]">
-                  {(note.publishedAt ?? note.createdAt).slice(0, 10)} · {note.viewCount} {t('notes.views')}
+                  {(note.publishedAt ?? note.createdAt).slice(0, 10)} · {readMinutes(note.content)} {t('notes.minRead')} · {note.viewCount} {t('notes.views')}
                 </Text>
               </div>
             </Link>

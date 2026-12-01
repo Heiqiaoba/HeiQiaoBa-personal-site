@@ -3,19 +3,21 @@
  * Ctrl/Cmd+S 保存，slug 自动生成，字数与阅读时间统计。
  */
 import { useI18n } from '@/i18n';
-import { useAdminNote, useCreateNote, useImages, useUpdateNote } from '@/api/notes';
+import { useAdminNote, useCreateNote, useImages, useNoteVersions, useRestoreVersion, useUpdateNote } from '@/api/notes';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
-import { Button, Form, Input, Select, Space, Spin, Typography, message } from 'antd';
+import { Button, Checkbox, Form, Input, List, Modal, Popconfirm, Select, Space, Spin, Typography, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-const { Title, Text } = Typography;
+const { Title, Text, Paragraph } = Typography;
 
 type FormValues = {
   slug: string;
   title: string;
   summary?: string;
   coverImage?: string;
+  series?: string;
+  isPinned?: boolean;
   content: string;
   status: 'draft' | 'published';
   tags?: string[];
@@ -41,6 +43,9 @@ export function NoteEditor() {
   const [content, setContent] = useState('');
   const [title, setTitle] = useState('');
   const [autosaved, setAutosaved] = useState(false);
+  const [versionOpen, setVersionOpen] = useState(false);
+  const { data: versions, isLoading: versionsLoading } = useNoteVersions(id);
+  const restore = useRestoreVersion(id ?? '');
   const draftKey = `note-draft-${id ?? 'new'}`;
 
   useEffect(() => {
@@ -48,7 +53,8 @@ export function NoteEditor() {
       // 优先恢复本地草稿（若比服务器内容更新），否则用服务器内容
       let initial = {
         slug: note.slug, title: note.title, summary: note.summary,
-        coverImage: note.coverImage, content: note.content, status: note.status, tags: note.tags,
+        coverImage: note.coverImage, series: note.series, isPinned: note.isPinned,
+        content: note.content, status: note.status, tags: note.tags,
       };
       try {
         const cached = JSON.parse(localStorage.getItem(draftKey) ?? 'null');
@@ -88,6 +94,7 @@ export function NoteEditor() {
     const payload = {
       slug: values.slug, title: values.title, summary: values.summary ?? '',
       coverImage: values.coverImage ?? '',
+      series: values.series ?? '', isPinned: values.isPinned ?? false,
       content: content || values.content || '', status: values.status, tags: values.tags ?? [],
     };
     try {
@@ -127,6 +134,7 @@ export function NoteEditor() {
           <Space>
             <Text type="secondary" className="!text-xs">{wordCount} {t('desk.words')} · {readMinutes} {t('desk.readTime')} · {autosaved ? t('draft.saved') : t('draft.autosave')}</Text>
             <Button onClick={() => navigate('/write')}>{t('admin.cancel')}</Button>
+            {!isNew && <Button onClick={() => setVersionOpen(true)}>{t('versions.title')}</Button>}
             <Button type="primary" onClick={saveShortcut} loading={create.isPending || update.isPending}>
               {t('admin.save')} (⌘S)
             </Button>
@@ -182,12 +190,47 @@ export function NoteEditor() {
                 <Select mode="tags" tokenSeparators={[',']} />
               </Form.Item>
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Form.Item label={t('admin.series')} name="series">
+                <Input placeholder={t('admin.seriesHint')} maxLength={100} />
+              </Form.Item>
+              <Form.Item label={t('admin.pinned')} name="isPinned" valuePropName="checked">
+                <Checkbox>{t('admin.pinnedHint')}</Checkbox>
+              </Form.Item>
+            </div>
           </Form>
         </div>
 
         <div className="rounded-xl border border-[color:var(--border)] bg-white p-4">
           <MarkdownEditor value={content} onChange={setContent} />
         </div>
+
+        <Modal title={t('versions.title')} open={versionOpen} onCancel={() => setVersionOpen(false)} footer={null} width={640}>
+          <Paragraph type="secondary">{t('versions.hint')}</Paragraph>
+          {versionsLoading && <Spin />}
+          <List
+            dataSource={versions ?? []}
+            locale={{ emptyText: t('versions.empty') }}
+            renderItem={(v) => (
+              <List.Item
+                actions={[
+                  <Popconfirm key="restore" title={t('versions.restoreConfirm')} onConfirm={() => {
+                    restore.mutate(v.id, {
+                      onSuccess: () => { message.success(t('versions.restored')); setVersionOpen(false); },
+                    });
+                  }}>
+                    <Button type="link" size="small" loading={restore.isPending}>{t('versions.restore')}</Button>
+                  </Popconfirm>,
+                ]}
+              >
+                <List.Item.Meta
+                  title={`${v.title} · ${new Date(v.createdAt).toLocaleString()}`}
+                  description={`${v.content.replace(/[#*`>\[\]]/g, '').slice(0, 80)}…`}
+                />
+              </List.Item>
+            )}
+          />
+        </Modal>
       </div>
     </div>
   );

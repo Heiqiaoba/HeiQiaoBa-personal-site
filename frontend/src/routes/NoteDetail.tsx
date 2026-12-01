@@ -12,6 +12,7 @@ import { ReadingProgress } from '@/components/ReadingProgress';
 import { MarkdownView } from '@/components/MarkdownView';
 import { Comments } from '@/components/Comments';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
+import { readMinutes, wordCount } from '@/lib/reading';
 import GithubSlugger from 'github-slugger';
 import { Button, Spin, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
@@ -73,12 +74,23 @@ export function NoteDetail() {
   // TOC 从 Markdown 标题生成；rehype-slug 会自动给渲染后的标题加同样的 id
   const toc = useMemo(() => (note ? buildToc(note.content) : []), [note]);
 
-  const { prev, next } = useMemo(() => {
+  const { prev, next, seriesItems } = useMemo(() => {
     const items = allNotes?.items ?? [];
+    // 有系列：按系列内顺序导航；无系列：按全站时间顺序导航
+    if (note?.series) {
+      const series = items.filter((n) => n.series === note.series);
+      const idx = series.findIndex((n) => n.id === note.id);
+      return {
+        prev: idx > 0 ? series[idx - 1] : undefined,
+        next: idx >= 0 && idx < series.length - 1 ? series[idx + 1] : undefined,
+        seriesItems: series,
+      };
+    }
     const idx = items.findIndex((n) => n.id === note?.id);
     return {
       prev: idx > 0 ? items[idx - 1] : undefined,
       next: idx >= 0 && idx < items.length - 1 ? items[idx + 1] : undefined,
+      seriesItems: [] as typeof items,
     };
   }, [allNotes, note]);
 
@@ -126,6 +138,12 @@ export function NoteDetail() {
           {note.coverImage && (
             <img src={note.coverImage} alt={note.title} className="mb-6 max-h-80 w-full rounded-xl object-cover" />
           )}
+          {note.series && (
+            <div className="mb-4 rounded-lg border-l-[3px] border-[color:var(--brand)] bg-[color:var(--brand-soft)] px-4 py-2 text-sm">
+              {t('notes.series')}: <strong>{note.series}</strong>
+              {seriesItems.length > 1 && <span className="ml-2 opacity-70">({seriesItems.length} {t('notes.seriesParts')})</span>}
+            </div>
+          )}
           <div className="mb-6 flex flex-wrap items-center gap-2">
             {note.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)}
             {note.publishedAt && (
@@ -133,6 +151,9 @@ export function NoteDetail() {
                 {t('notes.date')}: {new Date(note.publishedAt).toLocaleDateString()}
               </span>
             )}
+            <span className="text-sm text-[color:var(--text-secondary)]">
+              {wordCount(note.content)} {t('notes.words')} · {readMinutes(note.content)} {t('notes.minRead')}
+            </span>
             <span className="text-sm text-[color:var(--text-secondary)]">
               {note.viewCount} {t('notes.views')}
             </span>

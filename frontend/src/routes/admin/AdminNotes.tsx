@@ -6,15 +6,15 @@
  */
 import { useI18n } from '@/i18n';
 import { usePermissions } from '@/lib/permissions';
-import { useAdminNotes, useDeleteNote, usePublishNote } from '@/api/notes';
+import { useAdminNotes, useDeleteNote, useImportNotes, usePublishNote, exportNotes } from '@/api/notes';
 import type { NoteListQuery } from '@/api/contract';
-import { Button, Input, Popconfirm, Table, Tag, Typography, message } from 'antd';
+import { Button, Input, Modal, Popconfirm, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Note } from '@/api/contract';
 
-const { Title } = Typography;
+const { Title, Paragraph } = Typography;
 
 type SortBy = NonNullable<NoteListQuery['sortBy']>;
 
@@ -28,8 +28,11 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
   const [sortBy, setSortBy] = useState<SortBy>('updatedAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selected, setSelected] = useState<React.Key[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
   const del = useDeleteNote();
   const publish = usePublishNote();
+  const importNotes = useImportNotes();
 
   // 搜索防抖：300ms 后才打到接口
   useEffect(() => {
@@ -74,10 +77,13 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
     },
     {
       title: t('admin.status'), dataIndex: 'status', key: 'status', width: 110,
-      render: (s: string) => (
-        <Tag color={s === 'published' ? 'green' : 'default'}>
-          {s === 'published' ? t('admin.status.published') : t('admin.status.draft')}
-        </Tag>
+      render: (s: string, note) => (
+        <span className="flex flex-wrap items-center gap-1">
+          <Tag color={s === 'published' ? 'green' : 'default'}>
+            {s === 'published' ? t('admin.status.published') : t('admin.status.draft')}
+          </Tag>
+          {note.isPinned && <Tag color="gold">{t('admin.pinned')}</Tag>}
+        </span>
       ),
     },
     {
@@ -154,6 +160,12 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
               <Button danger size="small">{t('admin.delete')} ({selected.length})</Button>
             </Popconfirm>
           )}
+          {has('note:create') && (
+            <Button onClick={() => setImportOpen(true)}>{t('notes.import')}</Button>
+          )}
+          {has('note:read') && (
+            <Button onClick={() => void exportNotes().catch(() => message.error(t('notes.exportFailed')))}>{t('notes.export')}</Button>
+          )}
           {has('note:create') && <Link to="/write/new"><Button type="primary">{t('admin.new')}</Button></Link>}
         </span>
       </div>
@@ -178,6 +190,31 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
           }}
         />
       </div>
+
+      <Modal
+        title={t('notes.import')}
+        open={importOpen}
+        onCancel={() => setImportOpen(false)}
+        onOk={() => {
+          importNotes.mutate(importText, {
+            onSuccess: (res) => {
+              message.success(`${t('notes.imported')} ${res.imported} · ${t('notes.skipped')} ${res.skipped}`);
+              setImportOpen(false);
+              setImportText('');
+            },
+          });
+        }}
+        confirmLoading={importNotes.isPending}
+        okText={t('notes.import')}
+      >
+        <Paragraph type="secondary">{t('notes.importHint')}</Paragraph>
+        <Input.TextArea
+          rows={12}
+          value={importText}
+          onChange={(e) => setImportText(e.target.value)}
+          placeholder={'---\ntitle: 文章标题\nslug: my-post\ntags: [标签1, 标签2]\n---\n\n正文...'}
+        />
+      </Modal>
     </div>
   );
 }

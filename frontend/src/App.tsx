@@ -18,6 +18,7 @@ import { Notes } from '@/routes/Notes';
 import { About } from '@/routes/About';
 import { Archives } from '@/routes/Archives';
 import { Projects } from '@/routes/Projects';
+import { Tags } from '@/routes/Tags';
 import { AdminNotes } from '@/routes/admin/AdminNotes';
 import { DeskOverview } from '@/routes/admin/DeskOverview';
 import { NoteEditor } from '@/routes/admin/NoteEditor';
@@ -49,6 +50,8 @@ export function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/notes" element={<Notes />} />
+            <Route path="/tags" element={<Tags />} />
+            <Route path="/tags/:name" element={<Tags />} />
             <Route path="/favorites" element={<Favorites />} />
             <Route path="/archives" element={<Archives />} />
             <Route path="/notes/:slug" element={<NoteDetail />} />
