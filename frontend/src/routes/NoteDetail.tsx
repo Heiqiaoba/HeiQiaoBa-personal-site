@@ -45,7 +45,8 @@ export function NoteDetail() {
   const { t } = useI18n();
   const { data: note, isLoading, isError } = useNote(slug);
   const { data: allNotes } = useNotes({ page: 1, pageSize: 100 });
-  const favSlugs = useSyncExternalStore(favorites.subscribe, favorites.getSnapshot, favorites.getSnapshot);
+  const favData = useSyncExternalStore(favorites.subscribe, favorites.getSnapshot, favorites.getSnapshot);
+  const favSlugs = favorites.allSlugs(favData);
   const { data: likeStatus } = useLikeStatus(note?.id);
   const toggleLike = useToggleLike(note?.id ?? '');
   const [liked, setLiked] = useState(false);
@@ -180,6 +181,24 @@ export function NoteDetail() {
             </Paragraph>
           )}
           <MarkdownView content={note.content} />
+          {/* 相关推荐：按标签相似度，由后端 /notes/:slug 直接返回 */}
+          {note.related?.length > 0 && (
+            <div className="mt-10 border-t border-[color:var(--border)] pt-6">
+              <div className="mb-4 text-xs font-semibold uppercase tracking-wide text-[color:var(--text-secondary)]">{t('notes.related')}</div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {note.related.map((r) => (
+                  <Link key={r.id} to={`/notes/${r.slug}`}
+                    className="flex flex-col rounded-lg border border-[color:var(--border)] p-3 no-underline hover:bg-black/[0.02]">
+                    <span className="truncate text-sm text-[color:var(--text)]">{r.title}</span>
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {r.tags.slice(0, 3).map((tag) => <Tag key={tag} className="!text-xs">{tag}</Tag>)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           <Comments slug={note.slug} />
 
           {/* 上一篇/下一篇 */}

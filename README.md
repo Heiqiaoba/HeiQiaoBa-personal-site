@@ -60,9 +60,16 @@ pnpm dev
   - 标签云 `/tags` 与标签详情 `/tags/:name`；列表/详情显示字数与预计阅读时间
   - Markdown 增强：GFM 脚注、Mermaid 图表（按需加载）、长代码块折叠
   - 置顶文章优先展示；同一「系列」的文章在详情页按系列导航
+  - 相关推荐：详情页底部按标签相似度推荐 5 篇
+  - 独立搜索页 `/search`：关键词 + 标签 + 日期范围组合过滤，结果高亮
+  - 收藏夹：分组管理、JSON 导入/导出备份；移动端汉堡菜单导航
 - **编辑器**：ByteMD（vanBlog 同款内核）—— GFM / 数学公式 / 代码高亮 / 图片上传（本地 uploads/，经 /uploads/* 访问）
   - 版本历史：每次保存留一版（最近 20 版），误改可一键恢复
   - Markdown 导入/导出：支持带 frontmatter 的文档批量导入、全部文章导出为 Markdown
+  - 图片上传自动转 WebP + 限宽 1920px（sharp），GIF 保留原样
+- **埋点看板**：热门文章 Top 10、本区间 vs 上一区间趋势对比
+- **CI**：PR / push 自动跑前后端 typecheck + lint + test（`.github/workflows/ci.yml`）
+- **告警**：健康检查监控与故障排查指南见 [`docs/health-alerts.md`](docs/health-alerts.md)
 - **写作台**：`/write` 独立后台布局（侧边栏），含概览统计、文章管理、草稿箱、分栏 Markdown 编辑器
   - `/write` 概览 · `/write/articles` 文章管理 · `/write/drafts` 草稿箱 · `/write/new` 新建
 - **权限**：公开注册关闭；后端 `requirePermission` 是唯一安全边界。内置角色：`admin`（全部）、`viewer`（只读）、`guest`（无权限）

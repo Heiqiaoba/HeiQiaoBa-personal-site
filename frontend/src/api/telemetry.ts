@@ -5,10 +5,17 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
 export type TelemetryDashboard = {
-  summary: { total: number; visitors: number; days: number };
+  summary: {
+    total: number;
+    visitors: number;
+    days: number;
+    prevTotal: number;
+    prevVisitors: number;
+  };
   byType: Array<{ type: string; count: number }>;
   daily: Array<{ date: string; count: number }>;
   topPaths: Array<{ path: string; count: number }>;
+  topNotes: Array<{ slug: string | null; count: number }>;
   usage: { total: number; retentionDays: number; oldest: string | null };
   recent: Array<{
     id: string;

@@ -12,10 +12,15 @@ import { requirePermission } from '../lib/context.js';
 import { Errors } from '../lib/errors.js';
 import { storage } from '../lib/storage.js';
 import { z } from 'zod';
+import sharp from 'sharp';
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 // 允许常见位图；不允许 SVG（可作为脚本载体导致存储型 XSS）
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+/** 超过该宽度的图会等比缩到该宽度（原图更小则不动） */
+const MAX_WIDTH = 1920;
+/** WebP 质量（兼顾体积与观感） */
+const WEBP_QUALITY = 82;
 
 function extOf(filename: string): string {
   const ext = path.extname(filename).toLowerCase();
@@ -33,8 +38,25 @@ export async function uploadRoutes(app: FastifyInstance) {
     const buffer = await data.toBuffer();
     if (buffer.byteLength > MAX_SIZE) throw Errors.badRequest('File too large (max 5MB)');
     const filename = `${crypto.randomUUID()}${extOf(data.filename)}`;
-    const url = await storage.put(filename, buffer, data.mimetype);
-    return { url };
+
+    // GIF 不做转码（会丢动画）；其余统一转 WebP + 限宽，通常能省 50%+ 体积
+    if (data.mimetype === 'image/gif') {
+      const url = await storage.put(filename, buffer, data.mimetype);
+      return { url };
+    }
+    try {
+      const webp = await sharp(buffer)
+        .resize({ width: MAX_WIDTH, withoutEnlargement: true })
+        .webp({ quality: WEBP_QUALITY })
+        .toBuffer();
+      const webpName = `${crypto.randomUUID()}.webp`;
+      const url = await storage.put(webpName, webp, 'image/webp');
+      return { url };
+    } catch {
+      // sharp 解码失败（如特殊编码）时退回原图原格式，保证上传不中断
+      const url = await storage.put(filename, buffer, data.mimetype);
+      return { url };
+    }
   });
 
   app.get('/images', { onRequest: [requirePermission('image:read')] }, async () => storage.list());

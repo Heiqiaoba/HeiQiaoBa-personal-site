@@ -106,6 +106,8 @@ export const noteListQuerySchema = z.object({
   tag: z.string().optional(),
   status: z.enum(['published', 'draft']).optional(),
   keyword: z.string().max(100).optional(),
+  dateFrom: z.string().max(10).optional(),
+  dateTo: z.string().max(10).optional(),
   sortBy: z.enum(['publishedAt', 'createdAt', 'updatedAt', 'title']).default('publishedAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });

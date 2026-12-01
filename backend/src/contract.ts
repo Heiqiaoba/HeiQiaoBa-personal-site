@@ -119,6 +119,9 @@ export const noteListQuerySchema = z.object({
   tag: z.string().optional(),
   status: z.enum(['published', 'draft']).optional(),
   keyword: z.string().max(100).optional(),
+  /** 发布时间范围（含边界），ISO 日期字符串，用于搜索页时间过滤 */
+  dateFrom: z.string().max(10).optional(),
+  dateTo: z.string().max(10).optional(),
   sortBy: z.enum(['publishedAt', 'createdAt', 'updatedAt', 'title']).default('publishedAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });

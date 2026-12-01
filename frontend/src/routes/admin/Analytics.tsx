@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n';
 import { useTelemetryDashboard } from '@/api/telemetry';
 import { Select, Spin, Table, Tag, Typography } from 'antd';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -22,9 +23,17 @@ export function Analytics() {
   const [days, setDays] = useState(7);
   const { data, isLoading, isError } = useTelemetryDashboard(days);
 
+  // 与上一等长区间对比的百分比变化
+  const delta = (cur: number, prev: number) => {
+    if (prev === 0) return cur > 0 ? '+100%' : '—';
+    const pct = Math.round(((cur - prev) / prev) * 100);
+    return `${pct >= 0 ? '+' : ''}${pct}%`;
+  };
+  const totalDelta = delta(data?.summary.total ?? 0, data?.summary.prevTotal ?? 0);
+  const visitorDelta = delta(data?.summary.visitors ?? 0, data?.summary.prevVisitors ?? 0);
   const stats = [
-    { label: t('analytics.total'), value: (data?.summary.total ?? 0).toLocaleString() },
-    { label: t('analytics.visitors'), value: (data?.summary.visitors ?? 0).toLocaleString() },
+    { label: t('analytics.total'), value: (data?.summary.total ?? 0).toLocaleString(), delta: totalDelta },
+    { label: t('analytics.visitors'), value: (data?.summary.visitors ?? 0).toLocaleString(), delta: visitorDelta },
     { label: t('analytics.days'), value: String(days) },
     { label: 'page_view', value: (data?.byType.find((x) => x.type === 'page_view')?.count ?? 0).toLocaleString() },
   ];
@@ -59,7 +68,14 @@ export function Analytics() {
             {stats.map((s) => (
               <div key={s.label} className="stat-card">
                 <div className="stat-label">{s.label}</div>
-                <div className="stat-value">{s.value}</div>
+                <div className="stat-value">
+                  {s.value}
+                  {s.delta && (
+                    <span className={`ml-2 text-xs align-middle ${s.delta.startsWith('+') && s.delta !== '+0%' ? 'text-green-600' : s.delta.startsWith('-') ? 'text-red-500' : 'text-gray-400'}`}>
+                      {s.delta}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -124,6 +140,25 @@ export function Analytics() {
                     <span className="w-5 text-xs tabular-nums text-gray-300">{i + 1}</span>
                     <code className="min-w-0 flex-1 truncate text-xs">{p.path}</code>
                     <Tag>{p.count}</Tag>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* 热门文章 Top 10 */}
+          <section className="mt-8">
+            <Title level={4} className="!mb-4">{t('analytics.topNotes')}</Title>
+            <div className="rounded-xl border border-[color:var(--border)] bg-white p-5">
+              {(!data.topNotes || data.topNotes.length === 0) && <Text type="secondary">{t('analytics.empty')}</Text>}
+              <div className="space-y-2">
+                {(data.topNotes ?? []).map((n: { slug: string | null; count: number }, i: number) => (
+                  <div key={n.slug ?? i} className="flex items-center gap-3 text-sm">
+                    <span className="w-5 text-xs tabular-nums text-gray-300">{i + 1}</span>
+                    <Link to={n.slug ? `/notes/${n.slug}` : '#'} className="min-w-0 flex-1 truncate text-sm no-underline hover:text-[color:var(--brand)]">
+                      {n.slug ? `/notes/${n.slug}` : '—'}
+                    </Link>
+                    <Tag>{n.count}</Tag>
                   </div>
                 ))}
               </div>

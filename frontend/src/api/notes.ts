@@ -38,9 +38,11 @@ export function getVisitorId(): string {
 async function fetchNotes(query: Partial<NoteListQuery> = {}): Promise<NoteList> {
   return api.get<NoteList>('/notes', { params: query });
 }
-async function fetchNote(slug: string): Promise<Note> {
-  // 带上访客标识，后端按 visitorId 24h 内去重计阅读量
-  return api.get<Note>(`/notes/${encodeURIComponent(slug)}`, {
+export type NoteWithRelated = Note & { related: Note[] };
+
+async function fetchNote(slug: string): Promise<NoteWithRelated> {
+  // 带上访客标识，后端按 visitorId 24h 内去重计阅读量；响应附带 related 相关推荐
+  return api.get<NoteWithRelated>(`/notes/${encodeURIComponent(slug)}`, {
     params: { visitorId: getVisitorId() },
   });
 }

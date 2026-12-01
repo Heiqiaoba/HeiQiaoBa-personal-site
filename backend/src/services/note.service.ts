@@ -99,6 +99,16 @@ export async function listNotes(query: NoteListQuery, publicOnly: boolean) {
     );
   }
 
+  // 发布时间范围过滤（搜索页用；日期字符串直接按文本比较即可命中当天）
+  const dateCol = sql`coalesce(${schema.notes.publishedAt}, ${schema.notes.createdAt})`;
+  if (query.dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(query.dateFrom)) {
+    conditions.push(sql`${dateCol} >= ${query.dateFrom}::timestamptz`);
+  }
+  if (query.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(query.dateTo)) {
+    // dateTo 取当天结束：加一天后用 <
+    conditions.push(sql`${dateCol} < (${query.dateTo}::date + interval '1 day')`);
+  }
+
   const where = and(...conditions);
 
   // 排序字段白名单（契约已校验，这里再做一次映射 defense-in-depth）
@@ -330,6 +340,52 @@ export async function listTags() {
     .where(eq(schema.notes.status, 'published'))
     .groupBy(schema.tags.name)
     .orderBy(desc(sql`count(*)`));
+}
+
+/**
+ * 相关推荐：取与目标笔记标签重合度最高的已发布笔记（不含自身）。
+ * 排序：共同标签数 desc → viewCount desc；limit 默认 5。
+ */
+export async function relatedNotes(noteId: string, limit = 5): Promise<Note[]> {
+  // 目标笔记的标签名集合
+  const ownTags = await db
+    .select({ name: schema.tags.name })
+    .from(schema.noteTags)
+    .innerJoin(schema.tags, eq(schema.noteTags.tagId, schema.tags.id))
+    .where(eq(schema.noteTags.noteId, noteId));
+  if (!ownTags.length) return [];
+
+  // 与目标笔记共享至少一个标签的已发布笔记 + 共同标签数
+  const rows = await db
+    .select({
+      noteId: schema.notes.id,
+      shared: sql<number>`count(*)::int`,
+    })
+    .from(schema.noteTags)
+    .innerJoin(schema.tags, eq(schema.noteTags.tagId, schema.tags.id))
+    .innerJoin(schema.notes, eq(schema.notes.id, schema.noteTags.noteId))
+    .where(
+      and(
+        eq(schema.notes.status, 'published'),
+        sql`${schema.notes.id} <> ${noteId}`,
+        inArray(schema.tags.name, ownTags.map((t) => t.name)),
+      ),
+    )
+    .groupBy(schema.notes.id)
+    .orderBy(desc(sql`count(*)`), desc(schema.notes.viewCount))
+    .limit(limit);
+
+  const ids = rows.map((r) => r.noteId);
+  if (!ids.length) return [];
+  const notes = await db.select().from(schema.notes).where(inArray(schema.notes.id, ids));
+  const tagMap = await tagsForNotes(ids);
+  const likeMap = await likeCountsForNotes(ids);
+  // 按共同标签数排序输出（SQL 已排过，这里保持顺序映射）
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((n): n is NonNullable<typeof n> => !!n)
+    .map((n) => toDTO(n, tagMap.get(n.id) ?? [], likeMap.get(n.id) ?? 0));
 }
 
 // ============================================================

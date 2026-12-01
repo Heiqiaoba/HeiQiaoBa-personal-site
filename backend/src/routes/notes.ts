@@ -32,7 +32,9 @@ export async function noteRoutes(app: FastifyInstance) {
     if (visitorId && visitorId.length <= 100) {
       void noteService.incrementViewCount(note.id, visitorId).catch(() => {});
     }
-    return note;
+    // 相关推荐：按标签相似度取 5 篇（失败不影响主内容）
+    const related = await noteService.relatedNotes(note.id).catch(() => []);
+    return { ...note, related };
   });
 
   app.get('/tags', async () => noteService.listTags());

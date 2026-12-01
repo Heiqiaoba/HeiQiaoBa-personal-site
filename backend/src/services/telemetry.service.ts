@@ -97,15 +97,41 @@ export async function getDashboard(query: TelemetryQuery) {
     .orderBy(desc(schema.telemetryEvents.createdAt))
     .limit(query.limit);
 
+  // 热门文章 Top 10：note_view 事件按 props->>'slug' 聚合
+  const topNoteRows = await db
+    .select({
+      slug: sql<string>`${schema.telemetryEvents.props} ->> 'slug'`,
+      count: count(),
+    })
+    .from(schema.telemetryEvents)
+    .where(and(where, eq(schema.telemetryEvents.type, 'note_view')))
+    .groupBy(sql`${schema.telemetryEvents.props} ->> 'slug'`)
+    .orderBy(desc(count()))
+    .limit(10);
+
+  // 趋势对比：本区间 vs 上一等长区间（总量与访客）
+  const prevFrom = since(query.days * 2);
+  const prevTo = since(query.days);
+  const [prev] = await db
+    .select({
+      total: count(),
+      visitors: sql<number>`count(distinct ${schema.telemetryEvents.sessionId})::int`,
+    })
+    .from(schema.telemetryEvents)
+    .where(and(gte(schema.telemetryEvents.createdAt, prevFrom), sql`${schema.telemetryEvents.createdAt} < ${prevTo}`));
+
   return {
     summary: {
       total: summary?.total ?? 0,
       visitors: summary?.visitors ?? 0,
       days: query.days,
+      prevTotal: prev?.total ?? 0,
+      prevVisitors: prev?.visitors ?? 0,
     },
     byType: byTypeRows,
     daily: dailyRows,
     topPaths: topPathRows,
+    topNotes: topNoteRows,
     recent: recentRows.map((r) => ({
       id: r.id,
       type: r.type,
