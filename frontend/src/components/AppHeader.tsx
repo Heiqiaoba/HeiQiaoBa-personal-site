@@ -27,8 +27,10 @@ const NAV_ITEMS = [
 
 export function AppHeader() {
   const { data: session } = useSession();
-  const { hasAny } = usePermissions();
+  const { hasAny, data: perms } = usePermissions();
   const canEnterDesk = hasAny('note:read', 'note:create', 'image:read', 'analytics:read', 'user:read', 'role:read', 'permission:read');
+  // 只读体验账号看不到账户设置入口（且不改密码，后端 app.ts 同样拦截）
+  const isViewer = perms?.role === 'viewer';
   const { mode, toggle } = useTheme();
   const { t, lang, setLang } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -88,9 +90,11 @@ export function AppHeader() {
                 <Button type="link" size="small">{t('nav.write')}</Button>
               </Link>
             )}
-            <Link to="/account">
-              <Button type="link" size="small">{t('nav.account')}</Button>
-            </Link>
+            {!isViewer && (
+              <Link to="/account">
+                <Button type="link" size="small">{t('nav.account')}</Button>
+              </Link>
+            )}
             <Text type="secondary" className="!hidden sm:!inline">
               {session.user.email}
             </Text>

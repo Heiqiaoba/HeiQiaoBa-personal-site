@@ -21,6 +21,8 @@ import Fastify from 'fastify';
 import { env, isProd } from './config/env.js';
 import { requestLogger } from './config/logger.js';
 import { auth } from './lib/auth.js';
+import { resolveSession } from './lib/context.js';
+import { Errors } from './lib/errors.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { feedRoutes } from './routes/feed.js';
 import { healthRoutes } from './routes/health.js';
@@ -110,6 +112,16 @@ export async function buildApp() {
   const authHandler = toNodeHandler(auth);
   app.addHook('onRequest', async (req, reply) => {
     if (req.url.startsWith('/api/auth/')) {
+      // 只读角色禁止改密码：公开体验账号的密码是登录页展示的一部分，
+      // 被访客改掉会导致 DEMO_PASSWORD 与真实凭证不一致。
+      // 在 hijack 之前用现成的会话解析判角色，Better Auth 自身的 hooks.before
+      // 在这个阶段尚未解析 cookie（ctx.context.session 为 null），故不能用。
+      if (req.url.split('?')[0] === '/api/auth/change-password') {
+        const ctx = await resolveSession(req);
+        if (ctx && ctx.role !== 'admin') {
+          throw Errors.forbidden('Read-only accounts cannot change password');
+        }
+      }
       // hijack 会绕过 Fastify 的 onSend 链，手动补上 CORS 与 x-request-id 响应头
       const origin = req.headers.origin;
       if (
