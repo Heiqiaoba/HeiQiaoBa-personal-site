@@ -35,11 +35,12 @@ export function Users() {
           pagination={false}
           dataSource={users ?? []}
           locale={{ emptyText: t('users.empty') }}
+          scroll={{ x: 820 }}
           columns={[
             {
-              title: t('users.email'), dataIndex: 'email', key: 'email',
+              title: t('users.email'), dataIndex: 'email', key: 'email', width: 220,
               render: (v: string, row: UserRow) => (
-                <span>
+                <span className="break-all">
                   {v} {row.banned && <Tag color="red">{t('users.banned')}</Tag>}
                 </span>
               ),

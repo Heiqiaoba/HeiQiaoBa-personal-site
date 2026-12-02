@@ -98,12 +98,13 @@ export function Roles() {
         <Table
           rowKey="id" size="small" loading={isLoading} pagination={false}
           dataSource={roles ?? []} locale={{ emptyText: t('roles.empty') }}
+          scroll={{ x: 700 }}
           columns={[
-            { title: t('roles.name'), dataIndex: 'name', key: 'name', render: (v: string, r: RoleRow) => (
+            { title: t('roles.name'), dataIndex: 'name', key: 'name', width: 160, render: (v: string, r: RoleRow) => (
               <span>{v} {r.system && <Tag>{t('roles.builtin')}</Tag>}</span>
             ) },
-            { title: t('roles.code'), dataIndex: 'code', key: 'code', render: (v: string) => <code className="text-xs">{v}</code> },
-            { title: t('roles.description'), dataIndex: 'description', key: 'description' },
+            { title: t('roles.code'), dataIndex: 'code', key: 'code', width: 150, render: (v: string) => <code className="text-xs break-all">{v}</code> },
+            { title: t('roles.description'), dataIndex: 'description', key: 'description', width: 220 },
             { title: t('roles.permCount'), key: 'count', width: 100, render: (_: unknown, r: RoleRow) => r.permissionIds.length },
             {
               title: '', key: 'actions', width: 160,

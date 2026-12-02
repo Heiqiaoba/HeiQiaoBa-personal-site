@@ -67,11 +67,12 @@ export function Permissions() {
         <Table
           rowKey="id" size="small" loading={isLoading} pagination={false}
           dataSource={data ?? []} locale={{ emptyText: t('perms.empty') }}
+          scroll={{ x: 760 }}
           columns={[
-            { title: t('perms.code'), dataIndex: 'code', key: 'code', render: (v: string) => <code className="text-xs">{v}</code> },
-            { title: t('perms.name'), dataIndex: 'name', key: 'name' },
+            { title: t('perms.code'), dataIndex: 'code', key: 'code', width: 170, render: (v: string) => <code className="text-xs break-all">{v}</code> },
+            { title: t('perms.name'), dataIndex: 'name', key: 'name', width: 150 },
             { title: t('perms.group'), dataIndex: 'group', key: 'group', width: 100, render: (v: string) => <Tag>{v}</Tag> },
-            { title: t('perms.description'), dataIndex: 'description', key: 'description', render: (v: string) => <Text type="secondary">{v || '—'}</Text> },
+            { title: t('perms.description'), dataIndex: 'description', key: 'description', width: 220, render: (v: string) => <Text type="secondary">{v || '—'}</Text> },
             {
               title: '', key: 'actions', width: 120,
               render: (_: unknown, p: PermissionRow) =>
