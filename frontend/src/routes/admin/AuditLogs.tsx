@@ -1,5 +1,7 @@
 /**
  * 操作审计日志：查看管理员的敏感操作记录（谁、何时、做了什么）。
+ * 所有列设固定宽度 + scroll.x 启用 table-layout: fixed，
+ * 避免长文本撑破表格、挤窄时间列。
  */
 import { useI18n } from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
@@ -33,13 +35,16 @@ export function AuditLogs() {
         <Table
           rowKey="id" size="small" loading={isLoading} pagination={{ pageSize: 20 }}
           dataSource={data ?? []} locale={{ emptyText: t('audit.empty') }}
+          scroll={{ x: 900 }}
           columns={[
-            { title: t('audit.time'), dataIndex: 'createdAt', key: 'createdAt', width: 180,
-              render: (v: string) => <Text className="!text-xs">{new Date(v).toLocaleString()}</Text> },
-            { title: t('audit.actor'), dataIndex: 'actorEmail', key: 'actorEmail', width: 200,
-              render: (v: string | null) => v ?? <Text type="secondary">—</Text> },
-            { title: t('audit.action'), dataIndex: 'action', key: 'action', render: (v: string) => <Tag color="blue">{v}</Tag> },
-            { title: t('audit.target'), dataIndex: 'target', key: 'target', render: (v: string) => <code className="text-xs">{v}</code> },
+            { title: t('audit.time'), dataIndex: 'createdAt', key: 'createdAt', width: 170,
+              render: (v: string) => <Text className="!text-xs whitespace-nowrap">{new Date(v).toLocaleString()}</Text> },
+            { title: t('audit.actor'), dataIndex: 'actorEmail', key: 'actorEmail', width: 190,
+              render: (v: string | null) => v ? <span className="break-all">{v}</span> : <Text type="secondary">—</Text> },
+            { title: t('audit.action'), dataIndex: 'action', key: 'action', width: 280,
+              render: (v: string) => <Tag color="blue" className="!whitespace-normal !break-all">{v}</Tag> },
+            { title: t('audit.target'), dataIndex: 'target', key: 'target', width: 260,
+              render: (v: string) => <code className="text-xs break-all">{v}</code> },
           ]}
         />
       </div>
