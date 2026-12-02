@@ -71,8 +71,8 @@ export function App() {
             <Route path="/write/permissions" element={<AdminGuard><PermissionGuard perm="permission:read"><DeskLayout><Permissions /></DeskLayout></PermissionGuard></AdminGuard>} />
             <Route path="/write/audit" element={<AdminGuard><PermissionGuard perm="audit:read"><DeskLayout><AuditLogs /></DeskLayout></PermissionGuard></AdminGuard>} />
             <Route path="/write/settings" element={<AdminGuard><DeskLayout><Account /></DeskLayout></AdminGuard>} />
-            <Route path="/write/new" element={<AdminGuard><PermissionGuard perm="note:create"><NoteEditor /></PermissionGuard></AdminGuard>} />
-            <Route path="/write/:id" element={<AdminGuard><PermissionGuard perm="note:update"><NoteEditor /></PermissionGuard></AdminGuard>} />
+            <Route path="/write/new" element={<AdminGuard><PermissionGuard perm="note:create"><DeskLayout><NoteEditor /></DeskLayout></PermissionGuard></AdminGuard>} />
+            <Route path="/write/:id" element={<AdminGuard><PermissionGuard perm="note:update"><DeskLayout><NoteEditor /></DeskLayout></PermissionGuard></AdminGuard>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Content>
