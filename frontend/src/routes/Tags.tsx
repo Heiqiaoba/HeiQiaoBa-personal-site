@@ -22,7 +22,7 @@ function TagCloud() {
   const max = Math.max(1, ...(tags ?? []).map((x) => x.count));
 
   return (
-    <div className="mx-auto max-w-[1080px] px-6 py-12">
+    <div className="mx-auto max-w-[1080px] px-6 mobile-pad py-12">
       <Title level={1} className="!mb-2 !text-3xl">{t('tags.title')}</Title>
       <Paragraph type="secondary">{t('tags.intro')}</Paragraph>
       {isLoading && <Paragraph type="secondary">{t('admin.loading')}</Paragraph>}

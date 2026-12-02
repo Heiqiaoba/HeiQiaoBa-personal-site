@@ -26,7 +26,7 @@ export function AuditLogs() {
   });
 
   return (
-    <div className="mx-auto max-w-[1100px] px-6 py-10">
+    <div className="mx-auto max-w-[1100px] px-6 mobile-pad py-10">
       <Title level={2} className="!mb-2">{t('audit.title')}</Title>
       <Paragraph type="secondary">{t('audit.subtitle')}</Paragraph>
       <div className="overflow-hidden rounded-xl border border-[color:var(--border)] bg-white">

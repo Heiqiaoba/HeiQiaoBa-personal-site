@@ -50,7 +50,7 @@ export function Account() {
   };
 
   return (
-    <div className="mx-auto max-w-[720px] px-6 py-10">
+    <div className="mx-auto max-w-[720px] px-6 mobile-pad py-10">
       <Title level={2} className="!mb-6">{t('settings.title')}</Title>
 
       <Card className="!mb-6">

@@ -27,7 +27,7 @@ export function Archives() {
   }, [data]);
 
   return (
-    <div className="mx-auto max-w-[720px] px-6 py-14">
+    <div className="mx-auto max-w-[720px] px-6 mobile-pad py-14">
       <Title level={1} className="!text-[2.2rem]">{t('archive.title')}</Title>
       <Paragraph type="secondary">{t('archive.intro')}</Paragraph>
       {isLoading && <Paragraph type="secondary">{t('admin.loading')}</Paragraph>}

@@ -25,7 +25,7 @@ export function Images() {
   };
 
   return (
-    <div className="px-6 py-10">
+    <div className="px-6 py-10 mobile-pad">
       <div className="mb-6 flex items-center justify-between">
         <Title level={2} className="!mb-0">{t('images.title')}</Title>
         <Text type="secondary" className="!text-xs">({data?.length ?? 0})</Text>

@@ -39,7 +39,7 @@ export function Notes() {
 
   return (
     <div className="min-h-screen bg-[color:var(--bg)]">
-      <div className="mx-auto max-w-[1080px] px-6 py-12">
+      <div className="mx-auto max-w-[1080px] px-6 mobile-pad py-12">
         <Title level={1} className="!mb-2 !text-3xl">{t('home.section.notes')}</Title>
         <Paragraph type="secondary">{t('home.section.notes.desc')}</Paragraph>
 

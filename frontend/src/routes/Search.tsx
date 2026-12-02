@@ -59,7 +59,7 @@ export function Search() {
   };
 
   return (
-    <div className="mx-auto max-w-[1080px] px-6 py-12">
+    <div className="mx-auto max-w-[1080px] px-6 mobile-pad py-12">
       <Title level={1} className="!mb-2 !text-3xl">{t('search.title')}</Title>
       <Paragraph type="secondary">{t('search.intro')}</Paragraph>
 

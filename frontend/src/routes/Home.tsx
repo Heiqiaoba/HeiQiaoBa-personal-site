@@ -37,11 +37,11 @@ export function Home() {
     <div className="bg-[color:var(--bg)]">
       {/* Hero */}
       <section className="border-b border-[color:var(--border)] bg-[color:var(--surface)]">
-        <div className="mx-auto max-w-[1080px] px-6 py-16 sm:py-20">
+        <div className="mx-auto max-w-[1080px] px-6 mobile-pad py-16 sm:py-20">
           <span className="inline-flex items-center rounded-full bg-[color:var(--brand-soft)] px-3 py-1 text-xs font-medium text-[color:var(--brand)]">
             {t('home.hero.badge')}
           </span>
-          <Title level={1} className="!mt-5 !mb-4 !text-[2.6rem] !font-semibold !leading-tight sm:!text-[3.4rem]">
+          <Title level={1} className="!mt-5 !mb-4 !text-[2rem] !font-semibold !leading-tight sm:!text-[3.4rem]">
             {t('home.title')}
           </Title>
           {t('site.tagline') && <Paragraph className="!text-lg !text-[color:var(--text-secondary)]">{t('site.tagline')}</Paragraph>}

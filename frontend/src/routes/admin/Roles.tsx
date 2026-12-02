@@ -85,7 +85,7 @@ export function Roles() {
   };
 
   return (
-    <div className="mx-auto max-w-[1000px] px-6 py-10">
+    <div className="mx-auto max-w-[1000px] px-6 mobile-pad py-10">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <Title level={2} className="!mb-2">{t('roles.title')}</Title>

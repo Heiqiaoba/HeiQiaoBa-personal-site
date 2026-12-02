@@ -90,7 +90,7 @@ export function Analytics() {
   );
 
   return (
-    <div className="mx-auto max-w-[1200px] px-6 py-10">
+    <div className="mx-auto max-w-[1200px] px-6 mobile-pad py-10">
       {/* 顶栏 */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -143,7 +143,7 @@ export function Analytics() {
           <Panel
             title={t('analytics.daily')}
             extra={
-              <span className="flex gap-4 text-xs text-[color:var(--text-secondary)]">
+              <span className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs text-[color:var(--text-secondary)]">
                 <span>Σ {sumDaily.toLocaleString()}</span>
                 <span>{t('analytics.avg')} {avgDaily.toLocaleString()}</span>
                 {peak && <span>{t('analytics.peak')} {peak.date.slice(5)} ({peak.count})</span>}

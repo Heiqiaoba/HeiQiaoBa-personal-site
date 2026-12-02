@@ -15,7 +15,7 @@ const projects = [
 export function Projects() {
   const { t } = useI18n();
   return (
-    <div className="mx-auto max-w-[860px] px-6 py-14">
+    <div className="mx-auto max-w-[860px] px-6 mobile-pad py-14">
       <Title level={1} className="!text-[2.2rem]">{t('projects.title')}</Title>
       <Paragraph type="secondary" className="!mb-10">{t('projects.intro')}</Paragraph>
       <div className="space-y-5">

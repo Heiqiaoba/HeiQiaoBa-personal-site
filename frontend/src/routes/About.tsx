@@ -9,7 +9,7 @@ const { Title, Paragraph } = Typography;
 export function About() {
   const { t } = useI18n();
   return (
-    <div className="mx-auto max-w-[720px] px-6 py-14">
+    <div className="mx-auto max-w-[720px] px-6 mobile-pad py-14">
       <Title level={1} className="!text-[2.2rem]">{t('about.title')}</Title>
       <Paragraph className="!text-lg !leading-[1.9] !text-[color:var(--text)]">
         {t('about.intro')}

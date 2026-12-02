@@ -133,7 +133,7 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
   ];
 
   return (
-    <div className="px-6 py-10">
+    <div className="px-6 py-10 mobile-pad">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Title level={2} className="!mb-0">
           {mode === 'drafts' ? t('desk.nav.drafts') : t('desk.nav.articles')}

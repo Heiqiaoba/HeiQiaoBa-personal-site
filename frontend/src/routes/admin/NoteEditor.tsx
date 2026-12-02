@@ -127,11 +127,11 @@ export function NoteEditor() {
   if (isLoading || !ready) return <div className="p-16 text-center"><Spin /></div>;
 
   return (
-    <div className="min-h-screen bg-[color:var(--bg)] px-6 py-8">
+    <div className="min-h-screen bg-[color:var(--bg)] px-6 py-8 mobile-pad">
       <div className="mx-auto max-w-[1100px]">
-        <div className="mb-6 flex items-center justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Title level={2} className="!mb-0">{isNew ? t('admin.new') : t('admin.edit')}</Title>
-          <Space>
+          <Space wrap size="small">
             <Text type="secondary" className="!text-xs">{wordCount} {t('desk.words')} · {readMinutes} {t('desk.readTime')} · {autosaved ? t('draft.saved') : t('draft.autosave')}</Text>
             <Button onClick={() => navigate('/write')}>{t('admin.cancel')}</Button>
             {!isNew && <Button onClick={() => setVersionOpen(true)}>{t('versions.title')}</Button>}

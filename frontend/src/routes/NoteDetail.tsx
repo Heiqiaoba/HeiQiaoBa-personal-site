@@ -116,7 +116,7 @@ export function NoteDetail() {
   if (isLoading) return <div className="p-16 text-center"><Spin /></div>;
   if (isError || !note)
     return (
-      <div className="mx-auto max-w-[720px] px-6 py-14">
+      <div className="mx-auto max-w-[720px] px-6 mobile-pad py-14">
         <Paragraph type="danger">{t('notes.notFound')}</Paragraph>
         <Link to="/notes"><Button type="link" className="!px-0">{t('notes.back')}</Button></Link>
       </div>
@@ -135,7 +135,7 @@ export function NoteDetail() {
               </Link>
             </Can>
           </div>
-          <Title level={1} className="!mb-3 !text-[2.2rem] !leading-tight">{note.title}</Title>
+          <Title level={1} className="!mb-3 !text-[1.7rem] !leading-tight sm:!text-[2.2rem]">{note.title}</Title>
           {note.coverImage && (
             <img src={note.coverImage} alt={note.title} className="mb-6 max-h-80 w-full rounded-xl object-cover" />
           )}

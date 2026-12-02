@@ -52,12 +52,52 @@ body {
   grid-template-columns: 208px 1fr;
   min-height: 100vh;
 }
+.desk-mobile-bar {
+  display: none;
+}
 @media (max-width: 768px) {
   .desk-layout {
-    grid-template-columns: 1fr;
+    display: block;
   }
   .desk-sidebar {
     display: none;
+  }
+  /* 移动端顶部导航条：原来侧边栏被隐藏后后台无导航入口 */
+  .desk-mobile-bar {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 48px;
+    padding: 0 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  /* 手机端全局减少左右内边距，给内容更多宽度 */
+  .mobile-pad {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  /* antd Table 横向滚动，避免宽表格撑破屏幕 */
+  .ant-table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* ByteMD 在手机上改为上下分栏，左右分栏太窄没法用 */
+  .bytemd {
+    height: 70vh !important;
+  }
+  .bytemd-split {
+    flex-direction: column !important;
+  }
+  /* 正文里宽表格可横向滚动 */
+  .prose table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
   }
 }
 .desk-sidebar {

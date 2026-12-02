@@ -52,7 +52,7 @@ export function Favorites() {
   const groupOf = (slug: string) => data.groups.find((g) => g.slugs.includes(slug))?.name;
 
   return (
-    <div className="mx-auto max-w-[1080px] px-6 py-12">
+    <div className="mx-auto max-w-[1080px] px-6 mobile-pad py-12">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
         <Title level={1} className="!mb-0 !text-3xl">{t('fav.title')}</Title>
         <div className="flex gap-2">

@@ -24,7 +24,7 @@ export function DeskOverview() {
   ];
 
   return (
-    <div className="mx-auto max-w-[1000px] px-6 py-10">
+    <div className="mx-auto max-w-[1000px] px-6 mobile-pad py-10">
       <Title level={2} className="!mb-6">{t('desk.overview.title')}</Title>
 
       {/* 统计卡片 */}
