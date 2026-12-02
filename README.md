@@ -11,6 +11,9 @@
 
 - `frontend/` — React 18 + Vite 5 + TypeScript + Ant Design 5 + TanStack Query
 - `backend/` — Node 22 + Fastify 5 + Drizzle ORM + PostgreSQL 16 + Better Auth
+- `src/index.ts` — Cloudflare Worker：静态前端 + 同源代理 + 文章页 SEO 动态预渲染
+- `docs/` — 部署/配置/规划文档与 10 篇博客日记（`docs/diary/`）
+- `AGENTS.md` — AI 协作规范（**commit 中英双语**为强制要求）
 
 ## 端口
 
@@ -67,9 +70,12 @@ pnpm dev
   - 版本历史：每次保存留一版（最近 20 版），误改可一键恢复
   - Markdown 导入/导出：支持带 frontmatter 的文档批量导入、全部文章导出为 Markdown
   - 图片上传自动转 WebP + 限宽 1920px（sharp），GIF 保留原样
-- **埋点看板**：热门文章 Top 10、本区间 vs 上一区间趋势对比
+- **埋点看板**：重设计 UI —— 环比概览卡、渐变趋势图、事件占比、热门文章 Top 10、热门页面、错误事件统计、最近事件明细
+- **SEO**：Cloudflare Worker 对 `/notes/:slug` 动态注入 title / OG / JSON-LD（不执行 JS 的社交爬虫也能读到），边缘缓存 5 分钟，详见 [`docs/seo-prerender.md`](docs/seo-prerender.md)
+- **移动端**：前台与写作台（含编辑器页）均有汉堡菜单/抽屉导航，表格横向滚动、编辑器上下分栏
 - **CI**：PR / push 自动跑前后端 typecheck + lint + test（`.github/workflows/ci.yml`）
 - **告警**：健康检查监控与故障排查指南见 [`docs/health-alerts.md`](docs/health-alerts.md)
+- **示例内容**：`docs/diary/` 下有 10 篇博客日记（已导入 Neon：9 发布 + 1 草稿）
 - **写作台**：`/write` 独立后台布局（侧边栏），含概览统计、文章管理、草稿箱、分栏 Markdown 编辑器
   - `/write` 概览 · `/write/articles` 文章管理 · `/write/drafts` 草稿箱 · `/write/new` 新建
 - **权限**：公开注册关闭；后端 `requirePermission` 是唯一安全边界。内置角色：`admin`（全部）、`viewer`（只读）、`guest`（无权限）
@@ -99,7 +105,7 @@ pnpm create-admin <email> <name> <password>   # 密码至少 8 位
 登录页会展示该账号并提供「一键填入」。重建账号：`cd backend && pnpm create-viewer <email> <name> <password>`。
 要在登录页展示，需在后端环境变量配置 `DEMO_EMAIL` / `DEMO_PASSWORD`（见 `backend/.env.example`）。
 
-> 该账号密码公开是刻意设计：它能看到的页面（概览/文章/草稿/图片/埋点/操作日志）都是只读的；用户管理、角色管理、权限管理和账户设置页对它隐藏，写接口在后端直接 403。
+> 该账号密码公开是刻意设计：它能看到的页面（概览/文章/草稿/图片/埋点/操作日志）都是只读的；用户管理、角色管理、权限管理和账户设置页对它隐藏，写接口在后端直接 403；改密码接口也在后端守卫（app.ts 的 `change-password` 检查）拒绝，前端同样隐藏改密表单与入口。
 
 ## 脚手架保留的能力
 
@@ -108,4 +114,19 @@ Drizzle 迁移、埋点、Vitest、Biome、Dockerfile、i18n（zh/en）。
 
 新增业务时：后端在 `backend/src/db/schema.ts` 加表并 `pnpm db:generate`；
 前后端共用的类型放在各自的 `contract.ts`（两边各一份，需同步）。
-功能规划见 [`docs/roadmap.md`](docs/roadmap.md)。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/deploy-free.md`](docs/deploy-free.md) | Cloudflare Workers + Render + Neon 免费部署全流程 |
+| [`docs/optional-setup.md`](docs/optional-setup.md) | Giscus 评论、R2 图床、DEMO 账号等可选配置 |
+| [`docs/seo-prerender.md`](docs/seo-prerender.md) | 文章页 SEO 动态预渲染原理与验证 |
+| [`docs/health-alerts.md`](docs/health-alerts.md) | UptimeRobot 监控与故障排查 |
+| [`docs/known-issues.md`](docs/known-issues.md) | 已知问题与历史记录 |
+| [`docs/roadmap.md`](docs/roadmap.md) | 早期功能规划（大部分已实现） |
+| [`docs/design-vanblog-inspired.md`](docs/design-vanblog-inspired.md) | 界面设计参考 |
+| [`docs/diary/`](docs/diary/) | 10 篇博客日记 Markdown（可直接用后台导入） |
+| [`AGENTS.md`](AGENTS.md) | AI 协作规范：中英双语 commit、验证与迁移约定 |
+
+> 提交代码前请阅读 `AGENTS.md`：commit message 必须中英双语，且提交前通过 typecheck / test / build。
