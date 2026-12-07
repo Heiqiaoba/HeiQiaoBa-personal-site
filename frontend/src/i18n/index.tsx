@@ -184,6 +184,9 @@ const dict = {
     'projects.p3.name': 'create-project.sh',
     'projects.p3.desc': '一条命令从模板生成干净的新项目：自动裁剪演示业务、重配端口与数据库、初始化 git。',
     'projects.p3.stack': 'Bash · Git · Node 22',
+    'projects.p4.name': 'HeiQiaoBa Status',
+    'projects.p4.desc': '自托管的服务监控与状态页：实时检查博客、独立站等服务的可用性，异常自动告警，公开状态页展示运行状况。',
+    'projects.p4.stack': 'Node.js · Vue 3 · SQLite · Docker',
 
 
     'notes.toc': '目录',
@@ -477,6 +480,9 @@ const dict = {
     'projects.p3.name': 'create-project.sh',
     'projects.p3.desc': 'One command to scaffold a clean project from the template: strips demo code, reconfigures ports/database, and initializes git.',
     'projects.p3.stack': 'Bash · Git · Node 22',
+    'projects.p4.name': 'HeiQiaoBa Status',
+    'projects.p4.desc': 'Self-hosted uptime monitoring and status page: checks the blog, storefront and other services, alerts on downtime, and publishes a public status page.',
+    'projects.p4.stack': 'Node.js · Vue 3 · SQLite · Docker',
 
 
     'notes.toc': 'Contents',
