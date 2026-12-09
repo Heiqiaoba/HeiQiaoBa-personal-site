@@ -129,4 +129,8 @@ Drizzle 迁移、埋点、Vitest、Biome、Dockerfile、i18n（zh/en）。
 | [`docs/diary/`](docs/diary/) | 10 篇博客日记 Markdown（可直接用后台导入） |
 | [`AGENTS.md`](AGENTS.md) | AI 协作规范：中英双语 commit、验证与迁移约定 |
 
+## 版权声明
+
+本项目代码公开仅供学习参考，未授予任何使用、修改或再分发许可，保留所有权利。如需使用请联系作者。
+
 > 提交代码前请阅读 `AGENTS.md`：commit message 必须中英双语，且提交前通过 typecheck / test / build。
