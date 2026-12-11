@@ -12,7 +12,7 @@
 - `frontend/` — React 18 + Vite 5 + TypeScript + Ant Design 5 + TanStack Query
 - `backend/` — Node 22 + Fastify 5 + Drizzle ORM + PostgreSQL 16 + Better Auth
 - `src/index.ts` — Cloudflare Worker：静态前端 + 同源代理 + 文章页 SEO 动态预渲染
-- `docs/` — 部署/配置/规划文档与 10 篇博客日记（`docs/diary/`）
+- `docs/` — 部署/配置/规划文档与 12 篇博客日记（`docs/diary/`）
 - `AGENTS.md` — AI 协作规范（**commit 中英双语**为强制要求）
 
 ## 端口
@@ -75,7 +75,7 @@ pnpm dev
 - **移动端**：前台与写作台（含编辑器页）均有汉堡菜单/抽屉导航，表格横向滚动、编辑器上下分栏
 - **CI**：PR / push 自动跑前后端 typecheck + lint + test（`.github/workflows/ci.yml`）
 - **告警**：健康检查监控与故障排查指南见 [`docs/health-alerts.md`](docs/health-alerts.md)
-- **示例内容**：`docs/diary/` 下有 10 篇博客日记（已导入 Neon：9 发布 + 1 草稿）
+- **示例内容**：`docs/diary/` 下有 12 篇博客日记（含门户与 EMS 两篇项目介绍；已导入 Neon 并发布）
 - **写作台**：`/write` 独立后台布局（侧边栏），含概览统计、文章管理、草稿箱、分栏 Markdown 编辑器
   - `/write` 概览 · `/write/articles` 文章管理 · `/write/drafts` 草稿箱 · `/write/new` 新建
 - **权限**：公开注册关闭；后端 `requirePermission` 是唯一安全边界。内置角色：`admin`（全部）、`viewer`（只读）、`guest`（无权限）
@@ -126,7 +126,7 @@ Drizzle 迁移、埋点、Vitest、Biome、Dockerfile、i18n（zh/en）。
 | [`docs/known-issues.md`](docs/known-issues.md) | 已知问题与历史记录 |
 | [`docs/roadmap.md`](docs/roadmap.md) | 早期功能规划（大部分已实现） |
 | [`docs/design-vanblog-inspired.md`](docs/design-vanblog-inspired.md) | 界面设计参考 |
-| [`docs/diary/`](docs/diary/) | 10 篇博客日记 Markdown（可直接用后台导入） |
+| [`docs/diary/`](docs/diary/) | 12 篇博客日记 Markdown（可直接用后台导入） |
 | [`AGENTS.md`](AGENTS.md) | AI 协作规范：中英双语 commit、验证与迁移约定 |
 
 ## 版权声明
