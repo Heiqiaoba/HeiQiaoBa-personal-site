@@ -172,6 +172,7 @@ const dict = {
     'about.p2': '平时关注 Web 开发、开发者工具和产品设计。喜欢把复杂的东西拆开，再重新组装成更简单的样子。',
     'about.p3': '这个站点使用的技术：React、TypeScript、Fastify、PostgreSQL、ByteMD。所有代码都在 GitHub 上开源。',
     'about.contact': '联系方式',
+    'about.email': '邮箱',
 
 
     'notes.toc': '目录',
@@ -453,6 +454,7 @@ const dict = {
     'about.p2': 'I care about web development, developer tools, and product design. I like taking complex things apart and reassembling them into something simpler.',
     'about.p3': 'This site runs on React, TypeScript, Fastify, PostgreSQL, and ByteMD. All the code is open source on GitHub.',
     'about.contact': 'Contact',
+    'about.email': 'Email',
 
 
     'notes.toc': 'Contents',
