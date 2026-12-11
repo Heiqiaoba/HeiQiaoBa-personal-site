@@ -5,7 +5,7 @@
  */
 import { useI18n } from '@/i18n';
 import { signOutAndClear, useSession } from '@/lib/auth-client';
-import { PORTAL_URL } from '@/lib/portal';
+import { PortalBadge } from '@/components/PortalBadge';
 import { usePermissions } from '@/lib/permissions';
 import { useTheme } from '@/theme';
 import { LogoutOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons';
@@ -52,6 +52,8 @@ export function AppHeader() {
           icon={<MenuOutlined style={{ fontSize: 18 }} />}
           onClick={() => setMenuOpen(true)}
         />
+        {/* 左上角统一门户胶囊：与 EMS 同款样式 */}
+        <PortalBadge />
         {/* 站名不可收缩且不换行：窄屏上右侧按钮多，否则中文会被挤成竖排 */}
         <Link to="/" className="flex shrink-0 items-center gap-2">
           <Title level={4} className="!m-0 whitespace-nowrap !text-base !font-semibold !tracking-tight sm:!text-[1.5rem]">
@@ -62,9 +64,6 @@ export function AppHeader() {
           {NAV_ITEMS.map((item) => (
             <Link key={item.to} to={item.to} className={navLinkClass(item.to)}>{t(item.key)}</Link>
           ))}
-          <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1 text-sm no-underline hover:text-[color:var(--brand)] text-gray-600 dark:!text-gray-300">
-            {t('home.projects')} ↗
-          </a>
         </nav>
       </div>
       {/* 窄屏只保留必要操作：搜索/主题/语言移到抽屉，避免挤窄站名 */}
@@ -140,10 +139,6 @@ export function AppHeader() {
               {t(item.key)}
             </Link>
           ))}
-          <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer" onClick={closeMenu}
-            className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200">
-            {t('home.projects')} ↗
-          </a>
           {canEnterDesk && (
             <Link to="/write" onClick={closeMenu}
               className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200">
