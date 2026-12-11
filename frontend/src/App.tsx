@@ -17,7 +17,6 @@ import { NoteDetail } from '@/routes/NoteDetail';
 import { Notes } from '@/routes/Notes';
 import { About } from '@/routes/About';
 import { Archives } from '@/routes/Archives';
-import { Projects } from '@/routes/Projects';
 import { Tags } from '@/routes/Tags';
 import { Search } from '@/routes/Search';
 import { AdminNotes } from '@/routes/admin/AdminNotes';
@@ -57,7 +56,6 @@ export function App() {
             <Route path="/favorites" element={<Favorites />} />
             <Route path="/archives" element={<Archives />} />
             <Route path="/notes/:slug" element={<NoteDetail />} />
-            <Route path="/projects" element={<Projects />} />
             <Route path="/about" element={<About />} />
             <Route path="/login" element={<Login />} />
             <Route path="/account" element={<AuthGuard><Account /></AuthGuard>} />

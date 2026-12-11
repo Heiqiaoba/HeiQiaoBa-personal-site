@@ -5,6 +5,7 @@
  */
 import { useI18n } from '@/i18n';
 import { signOutAndClear, useSession } from '@/lib/auth-client';
+import { PORTAL_URL } from '@/lib/portal';
 import { usePermissions } from '@/lib/permissions';
 import { useTheme } from '@/theme';
 import { LogoutOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons';
@@ -21,7 +22,6 @@ const NAV_ITEMS = [
   { to: '/tags', key: 'tags.title' },
   { to: '/favorites', key: 'fav.title' },
   { to: '/archives', key: 'archive.title' },
-  { to: '/projects', key: 'home.projects' },
   { to: '/about', key: 'home.about' },
 ] as const;
 
@@ -62,6 +62,9 @@ export function AppHeader() {
           {NAV_ITEMS.map((item) => (
             <Link key={item.to} to={item.to} className={navLinkClass(item.to)}>{t(item.key)}</Link>
           ))}
+          <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1 text-sm no-underline hover:text-[color:var(--brand)] text-gray-600 dark:!text-gray-300">
+            {t('home.projects')} ↗
+          </a>
         </nav>
       </div>
       {/* 窄屏只保留必要操作：搜索/主题/语言移到抽屉，避免挤窄站名 */}
@@ -137,6 +140,10 @@ export function AppHeader() {
               {t(item.key)}
             </Link>
           ))}
+          <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer" onClick={closeMenu}
+            className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200">
+            {t('home.projects')} ↗
+          </a>
           {canEnterDesk && (
             <Link to="/write" onClick={closeMenu}
               className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200">

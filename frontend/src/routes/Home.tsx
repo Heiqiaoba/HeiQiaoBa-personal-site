@@ -9,13 +9,14 @@ import { useSyncExternalStore } from 'react';
 import { backendWake } from '@/lib/backendWake';
 import { Button, Tag, Typography } from 'antd';
 import { Link } from 'react-router-dom';
+import { PORTAL_URL } from '@/lib/portal';
 
 const { Title, Paragraph, Text } = Typography;
 
 const cards = [
-  { titleKey: 'home.section.notes', descKey: 'home.section.notes.desc', to: '/notes', tone: 'from-amber-50 to-orange-50' },
-  { titleKey: 'home.section.projects', descKey: 'home.section.projects.desc', to: '/projects', tone: 'from-emerald-50 to-teal-50' },
-  { titleKey: 'home.section.about', descKey: 'home.section.about.desc', to: '/about', tone: 'from-sky-50 to-blue-50' },
+  { titleKey: 'home.section.notes', descKey: 'home.section.notes.desc', to: '/notes', href: null, tone: 'from-amber-50 to-orange-50' },
+  { titleKey: 'home.section.projects', descKey: 'home.section.projects.desc', to: null, href: PORTAL_URL, tone: 'from-emerald-50 to-teal-50' },
+  { titleKey: 'home.section.about', descKey: 'home.section.about.desc', to: '/about', href: null, tone: 'from-sky-50 to-blue-50' },
 ] as const;
 
 export function Home() {
@@ -58,14 +59,25 @@ export function Home() {
       <div className="mx-auto max-w-[1080px] px-6 py-12">
         {/* 内容入口卡片 */}
         <section className="grid gap-4 sm:grid-cols-3">
-          {cards.map((card) => (
-            <Link key={card.titleKey} to={card.to}
-              className={`group rounded-2xl bg-gradient-to-br ${card.tone} p-6 no-underline transition-transform hover:-translate-y-1 dark:from-slate-800 dark:to-slate-900`}>
-              <Title level={4} className="!mb-2 !text-gray-800 dark:!text-gray-100">{t(card.titleKey)}</Title>
-              <Paragraph className="!mb-3 !text-sm !leading-relaxed !text-gray-600 dark:!text-gray-400">{t(card.descKey)}</Paragraph>
-              <Text className="!text-sm !font-medium !text-gray-500 group-hover:!text-[color:var(--brand)]">{t('home.viewAll')}</Text>
-            </Link>
-          ))}
+          {cards.map((card) => {
+            const inner = (
+              <>
+                <Title level={4} className="!mb-2 !text-gray-800 dark:!text-gray-100">{t(card.titleKey)}</Title>
+                <Paragraph className="!mb-3 !text-sm !leading-relaxed !text-gray-600 dark:!text-gray-400">{t(card.descKey)}</Paragraph>
+                <Text className="!text-sm !font-medium !text-gray-500 group-hover:!text-[color:var(--brand)]">{t('home.viewAll')}</Text>
+              </>
+            );
+            const cardClass = `group block rounded-2xl bg-gradient-to-br ${card.tone} p-6 no-underline transition-transform hover:-translate-y-1 dark:from-slate-800 dark:to-slate-900`;
+            return card.href ? (
+              <a key={card.titleKey} href={card.href} target="_blank" rel="noopener noreferrer" className={cardClass}>
+                {inner}
+              </a>
+            ) : (
+              <Link key={card.titleKey} to={card.to!} className={cardClass}>
+                {inner}
+              </Link>
+            );
+          })}
         </section>
 
         {/* 最近文章 */}
