@@ -47,3 +47,17 @@ fix: 修复审计钩子路径匹配 / fix audit hook path matching
 - **迁移**：改了 `backend/src/db/schema.ts` 必须用 `drizzle-kit generate` 生成迁移文件并随提交附带
 - **契约**：改动笔记相关字段时，`backend/src/contract.ts` 与 `frontend/src/api/contract.ts` 两边同步
 - **文档**：新增可选功能时在 `docs/optional-setup.md` 补配置说明；影响部署的改动更新 `docs/deploy-free.md`
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in this repo's GitHub Issues, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage roles map one-to-one to same-named GitHub labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
