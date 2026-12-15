@@ -120,13 +120,13 @@
 ### 已做（基础 SEO）
 - `index.html` 静态 meta：title / description / OG / theme-color / canonical / WebSite JSON-LD
 - `useDocumentMeta` hook：文章详情页动态设置 title / description / BlogPosting JSON-LD
-- `public/robots.txt` + `public/sitemap.xml`（含固定路由，不含动态文章）
+- `robots.txt` + `sitemap.xml` 已改为**后端动态生成**（提交 `2a688a4`）：经 Cloudflare Worker 代理 `/sitemap.xml`、`/robots.txt`，域名取自 `BETTER_AUTH_URL`，并自动包含所有已发布文章；旧 `public/sitemap.xml` 静态文件已不再使用。
 
 ### 局限
 SPA 的初始 HTML 是空壳，上述 meta 多数由 JS 注入。Google/Bing 能执行 JS 并识别，但：
 - 微信/微博/Twitter 等社交分享预览通常**不执行 JS**，拿不到动态 meta
 - 百度等部分爬虫对 JS 渲染支持有限
-- sitemap 无法自动包含新增文章
+- ~~sitemap 无法自动包含新增文章~~（已解决：动态 sitemap 自动包含全部已发布文章）
 
 ### 彻底方案（以后再做）
 1. **构建时预渲染**：用 `vite-plugin-ssr` 或 `react-snap`，在 `pnpm build` 时为每个已知 slug 生成静态 HTML
