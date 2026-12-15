@@ -31,6 +31,12 @@ jobs:
       - name: Lint / 代码规范
         working-directory: backend
         run: pnpm lint
+      - name: Build / 构建
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/app_test
+          BETTER_AUTH_SECRET: ci-secret-at-least-32-chars-long-xxxx
+        run: pnpm build
       - name: Test (with Postgres) / 单元测试（含 PostgreSQL）
         working-directory: backend
         env:
@@ -39,20 +45,20 @@ jobs:
         run: |
           pnpm db:migrate
           pnpm test
-      services:
-        postgres:
-          image: postgres:16-alpine
-          env:
-            POSTGRES_USER: postgres
-            POSTGRES_PASSWORD: postgres
-            POSTGRES_DB: app_test
-          ports:
-            - 5432:5432
-          options: >-
-            --health-cmd "pg_isready -U postgres"
-            --health-interval 5s
-            --health-timeout 5s
-            --health-retries 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
   frontend:
     name: Frontend / 前端

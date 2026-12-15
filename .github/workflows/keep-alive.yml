@@ -16,15 +16,23 @@ jobs:
       - name: Ping backend health / 请求健康检查
         run: |
           echo "Pinging $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          # 冷启动可能要 45~90 秒，超时放宽到 120 秒；
-          # `|| true` 确保超时不会让整个 job 失败（GitHub 默认 set -e）。
+          # 冷启动可能要 45~90 秒，超时放宽到 120 秒。
+          # 仅在 120 秒超时/连接失败时警告并退出 0（容忍冷启动）；
+          # 服务器明确返回非 2xx（如 5xx / 404）时失败退出，触发 GitHub Actions 告警。
+          # GitHub Actions 默认 bash -e，故用 `|| curl_status=$?` 显式接管失败码
+          curl_status=0
           response=$(curl -sS -L --max-time 120 -w "\n%{http_code}" \
-            "https://heiqiaoba-personal-site.onrender.com/api/v1/health" 2>&1) || true
+            "https://heiqiaoba-personal-site.onrender.com/api/v1/health") || curl_status=$?
+          if [ "$curl_status" -ne 0 ]; then
+            echo "::warning::curl failed (exit $curl_status, likely cold-start timeout); skip failure this run"
+            exit 0
+          fi
           http_code=$(echo "$response" | tail -n1)
           body=$(echo "$response" | head -n -1)
           echo "HTTP $http_code: $body"
-          if [ "$http_code" != "200" ]; then
-            echo "::warning::Backend returned HTTP $http_code (may be cold-starting)"
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "::error::Backend health check failed with HTTP $http_code"
+            exit 1
           fi
-          # 始终成功退出：保活探测失败只是记录，不该让 Actions 一片红
+          echo "Backend healthy (HTTP $http_code)"
           exit 0
