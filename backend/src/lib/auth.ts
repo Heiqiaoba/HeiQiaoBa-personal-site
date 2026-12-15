@@ -21,7 +21,7 @@ import { db, schema } from '../db/index.js';
  * - 认证端点自带 20/min 限流，比 app.ts 的全局 100/min 更严，抵御暴力破解。
  */
 export const auth = betterAuth({
-  appName: 'Fullstack Template',
+  appName: 'HeiQiaoBa 黑巧巴笔记',
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
   trustedOrigins: [env.CORS_ORIGIN],
@@ -39,9 +39,10 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     maxPasswordLength: 128,
     autoSignIn: true,
-    // 开放公开注册：访客可注册「读者」账号用于阅读/点赞/埋点身份；
-    // 写作等管理接口仍由后端 requireAdmin 守卫，新用户默认 role=user 无写权限。
-    disableSignUp: false,
+    // 公开注册已关闭：账号由管理员通过 pnpm create-admin / create-viewer 手工创建。
+    // 只读体验账号（DEMO_EMAIL/DEMO_PASSWORD）同样由 create-viewer  provisioning，
+    // 用于让访客浏览写作台；写作接口仍由后端 requirePermission 守卫。
+    disableSignUp: true,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 天

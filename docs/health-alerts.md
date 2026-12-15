@@ -42,6 +42,7 @@
 
 ## 五、注意事项 / Notes
 
+- **GitHub Actions 保活任务**：`.github/workflows/keep-alive.yml` 每 10 分钟请求 `/api/v1/health`。curl 超时/连接失败（冷启动慢）仅警告不失败；但服务器**明确返回非 2xx**（如 500/502/404）会让 job 失败，GitHub 会给仓库管理员发送失败通知（需在仓库 Settings → Notifications 开启 Actions 邮件通知）。这与 UptimeRobot 互补：一个在 CI 侧告警，一个在监控平台侧告警。
 - 保活 ping（cron-job.org）与 UptimeRobot 监控是**两回事**：前者防休眠，后者报健康。两个都留着
 - UptimeRobot 的探测请求不会计阅读量（health 接口不走埋点）
 - 免费层 5 分钟间隔意味着最多 5 分钟的故障盲区；个人站可接受。要秒级告警得用付费方案（Better Stack / Checkly）

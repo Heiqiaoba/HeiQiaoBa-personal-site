@@ -35,6 +35,18 @@ describe('auth routes', () => {
     await app.close();
   });
 
+  it('rejects public sign-up (disableSignUp: true)', async () => {
+    const app = await buildApp();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sign-up/email',
+      payload: { email: 'new@example.com', password: 'password123', name: 'New' },
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(res.statusCode).not.toBe(200);
+    await app.close();
+  });
+
   it('adds CORS headers to hijacked auth responses', async () => {
     const app = await buildApp();
     const res = await app.inject({

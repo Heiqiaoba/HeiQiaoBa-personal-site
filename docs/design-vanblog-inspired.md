@@ -1,7 +1,7 @@
 # 界面设计：借鉴 vanBlog 的设计语言
 
 > 2026-11-26。参考资料：vanBlog（github.com/mereithhh/vanblog，GPL-3.0）。
-> 只借鉴视觉布局与交互模式，不复制其源码；本项目保持 MIT 自由选择许可证。
+> 只借鉴视觉布局与交互模式，不复制其源码；本项目采用 MIT 许可证（见仓库根目录 `LICENSE`）。
 
 ## 从 vanBlog 提取的设计要素
 

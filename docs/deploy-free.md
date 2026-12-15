@@ -64,8 +64,8 @@ DB_POOL_MAX=5
 ENABLE_DOCS=false
 LOG_LEVEL=info
 # 可选：公开只读体验账号（填了会在登录页展示；先运行 pnpm create-viewer 建账号）
-# DEMO_EMAIL=viewer@example.com
-# DEMO_PASSWORD=ReadOnly@2026
+# DEMO_EMAIL=<viewer-account-email>
+# DEMO_PASSWORD=<viewer-account-password>
 # 可选：Giscus 评论（四项全填才启用，运行时生效，改后重启服务即可）
 # GISCUS_REPO=Heiqiaoba/repo
 # GISCUS_REPO_ID=R_xxx
@@ -82,7 +82,7 @@ LOG_LEVEL=info
 
 > ⚠️ `BETTER_AUTH_URL` / `CORS_ORIGIN` 填**前端地址**，不是 Render 地址，否则会话 Cookie 与重定向会错。
 
-4. 部署成功后拿到后端地址，形如 `https://heiqiao-backend.onrender.com`。验证：`/api/v1/health` 返回 `{"status":"ok"}`。
+4. 部署成功后拿到后端地址：`https://heiqiaoba-personal-site.onrender.com`。验证：`/api/v1/health` 返回 `{"status":"ok"}`。
 
 数据库迁移在容器启动时自动执行（`node dist/db/migrate.js`），首次启动自动建表。
 
@@ -96,7 +96,7 @@ LOG_LEVEL=info
 
 ## 第 5 步：创建账号
 
-站点已开放读者注册（登录页「注册」），普通用户可阅读、点赞，无写权限。作者账号需手工创建（关闭了公开提权）。
+站点**不开放公开注册**（Better Auth `disableSignUp: true`，登录页已移除注册入口）。所有账号由管理员手工创建：作者账号用 `create-admin`，只读体验账号用 `create-viewer`。
 
 **方式 A（推荐，免费）**：Neon 控制台 → SQL Editor，执行 `create-admin` 等价 SQL（见对话记录），创建 `role=admin` 的账号。
 
@@ -114,14 +114,16 @@ DATABASE_URL='<Neon连接串>' node dist/db/create-admin.js <email> <name> '<pas
 
 ## 已实现功能验证清单
 
-- [ ] 首页 / 笔记列表 / 详情能打开
-- [ ] 注册普通账号成功，登录后仍无法进入 `/write`（前端守卫 + 后端 requireAdmin 双保险）
-- [ ] 详情页点赞按钮可用，刷新后状态保持（按浏览器本地 visitorId 去重）
-- [ ] 阅读量打开详情后 +1
-- [ ] 埋点上报：浏览器 Network 可见 `POST /api/v1/telemetry` 返回 202（含 page_view / note_view）
-- [ ] 作者账号进后台 → 侧边栏「埋点看板」，能看到事件总数、独立访客、每日趋势、事件分布、热门页面与最近事件
-- [ ] 作者账号能进后台，新建/发布/删除笔记
-- [ ] 退出登录后会话状态正常（Cookie 同源成功）
+> 以下为本仓库已实现的功能点，部署后按此逐项验收（勾选表示功能已落地，仍需在你的环境实测确认）。
+
+- [x] 首页 / 笔记列表 / 详情能打开
+- [x] 公开注册已关闭（登录页无注册入口；`disableSignUp: true`），账号由管理员用 `create-admin` / `create-viewer` 创建
+- [x] 详情页点赞按钮可用，刷新后状态保持（按浏览器本地 visitorId 去重）
+- [x] 阅读量打开详情后 +1
+- [x] 埋点上报：浏览器 Network 可见 `POST /api/v1/telemetry` 返回 202（含 page_view / note_view）；`ENABLE_TELEMETRY=false` 可关闭
+- [x] 作者账号进后台 → 侧边栏「埋点看板」，能看到事件总数、独立访客、每日趋势、事件分布、热门页面与最近事件
+- [x] 作者账号能进后台，新建/发布/删除笔记
+- [x] 退出登录后会话状态正常（Cookie 同源成功）
 
 ### 埋点看板说明
 
@@ -182,6 +184,52 @@ DATABASE_URL='<Neon连接串>' node dist/db/create-admin.js <email> <name> '<pas
 3. **workers.dev 域名**：国内访问偶有不稳定，正式使用建议绑定自己的域名（无需备案，Cloudflare 海外节点）。
 4. **数据库连接数**：Neon 免费层连接少，`DB_POOL_MAX=5` 已按此设置。
 5. **埋点数据**：保留 90 天，服务启动时自动清理（`cleanupTelemetry`），看板显示存储用量。
+
+**匿名埋点说明**：`POST /api/v1/telemetry` 刻意不要求认证（未登录访客的 `page_view` 也采集），事件类型白名单限定为 `page_view / note_view / note_create / click / api_error / js_error / unhandled_rejection`，并配置 200/min 独立限流防滥用；看板数据 `GET /api/v1/telemetry/dashboard` 仍需 `analytics:read` 权限。若不需要埋点，在后端环境变量设置 `ENABLE_TELEMETRY=false` 即可关闭接收端点（返回 404），看板将不再有新数据。
+
+## 备份与恢复（生产）
+
+仓库提供三个备份脚本，覆盖本地与生产环境：
+
+| 脚本 | 覆盖范围 | 凭据来源 |
+|---|---|---|
+| `scripts/backup.sh` | 本地 docker-compose 的 PostgreSQL + `backend/uploads/` | compose 默认值 / `.env.production` |
+| `scripts/backup-neon.sh` | 生产 Neon 数据库（逻辑备份 custom format） | `DATABASE_URL`（环境变量或本地 gitignore 的 env 文件） |
+| `scripts/backup-r2.sh` | 生产 R2 桶内所有对象（图片） | wrangler 登录态 / `CLOUDFLARE_API_TOKEN` 或 rclone remote |
+
+> 脚本不含任何硬编码密钥。建议通过 cron / 外部定时器定期执行并把产物传到异地（如另一云存储）。
+
+### 备份
+
+```bash
+# 生产数据库（需本地安装 PostgreSQL 客户端，提供 pg_dump）
+DATABASE_URL='<Neon 连接串>' ./scripts/backup-neon.sh
+
+# R2 图片（wrangler 需先 npx wrangler login；或改用 rclone）
+R2_BUCKET=heiqiaoba-images ./scripts/backup-r2.sh
+# 可选：R2_BACKEND=rclone RCLONE_REMOTE=r2:heiqiaoba-images ./scripts/backup-r2.sh
+```
+
+输出默认写入 `backups/`（已 gitignore）。可设置 `BACKUP_RETENTION_DAYS=30` 自动清理旧备份。
+
+### 恢复
+
+```bash
+# 1) 数据库：pg_restore 直接恢复到目标库（custom format）
+pg_restore --clean --if-exists --no-owner -d '<目标 DATABASE_URL>' backups/neon-backup-<时间戳>.dump
+
+# 2) R2 图片：把备份目录的对象重新上传
+#    wrangler：遍历 r2-backup-<时间戳>/ 下的文件执行
+npx wrangler r2 object put "heiqiaoba-images/<key>" --file="r2-backup-<时间戳>/<key>"
+#    rclone：rclone copy r2-backup-<时间戳> r2:heiqiaoba-images
+
+# 3) 本地 docker 库（backup.sh 产物）
+tar xzf backups/backup-<时间戳>.tar.gz -C restore/
+docker compose exec -T postgres psql -U postgres -d app < restore/database.sql
+cp -a restore/uploads/. backend/uploads/
+```
+
+恢复后建议核对：`/api/v1/health` 返回 ok、文章列表/图片可访问、登录会话正常。
 
 ## 本项目已做的部署准备
 

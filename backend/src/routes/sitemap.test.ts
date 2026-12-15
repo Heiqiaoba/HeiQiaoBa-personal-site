@@ -15,6 +15,7 @@ describe('sitemap & robots', () => {
     expect(res.body).toContain('<urlset');
     expect(res.body).toContain('/notes');
     expect(res.body).toContain('/about');
+    expect(res.body).not.toContain('/projects');
     expect(res.body).not.toContain('heiqiaoba.com');
     await app.close();
   });

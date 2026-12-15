@@ -98,14 +98,16 @@ pnpm create-admin <email> <name> <password>   # 密码至少 8 位
 供游客登录写作台浏览，无任何增删改权限（后端逐接口校验）：
 
 ```
-邮箱：viewer@heiqiaoba.com
-密码：ReadOnly@2026
+邮箱：<viewer-account-email>       # 示例占位符，部署时替换
+密码：<viewer-account-password>    # 示例占位符，部署时替换
 ```
 
 登录页会展示该账号并提供「一键填入」。重建账号：`cd backend && pnpm create-viewer <email> <name> <password>`。
 要在登录页展示，需在后端环境变量配置 `DEMO_EMAIL` / `DEMO_PASSWORD`（见 `backend/.env.example`）。
 
 > 该账号密码公开是刻意设计：它能看到的页面（概览/文章/草稿/图片/埋点/操作日志）都是只读的；用户管理、角色管理、权限管理和账户设置页对它隐藏，写接口在后端直接 403；改密码接口也在后端守卫（app.ts 的 `change-password` 检查）拒绝，前端同样隐藏改密表单与入口。
+>
+> **示例占位符说明**：上方邮箱/密码仅为文档示例，非线上真实凭据。实际账号由部署者用 `create-viewer` 创建并配置到 `DEMO_EMAIL` / `DEMO_PASSWORD`。**密钥轮换**：若真实凭据曾写入仓库或文档，视为泄露——在 Better Auth 改密并轮换 `BETTER_AUTH_SECRET`（旧会话随即失效），必要时在 Neon 执行 `DELETE FROM sessions` 强制全量下线。
 
 ## 脚手架保留的能力
 
@@ -131,6 +133,6 @@ Drizzle 迁移、埋点、Vitest、Biome、Dockerfile、i18n（zh/en）。
 
 ## 版权声明
 
-本项目代码公开仅供学习参考，未授予任何使用、修改或再分发许可，保留所有权利。如需使用请联系作者。
+本项目采用 MIT 许可证（见 [`LICENSE`](LICENSE)），可自由使用、修改与再分发；界面设计借鉴 vanBlog 的视觉布局与交互模式，未复制其源码。
 
 > 提交代码前请阅读 `AGENTS.md`：commit message 必须中英双语，且提交前通过 typecheck / test / build。

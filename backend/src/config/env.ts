@@ -18,7 +18,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   HOST: z.string().default('0.0.0.0'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN: z.string().default('http://localhost:5174'), // 与 README 本地前端端口一致
   DATABASE_URL: z.string().min(1),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   BETTER_AUTH_SECRET: z.string().min(1).default('dev-secret-change-me'),
@@ -32,6 +32,11 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   /** 文档访问密钥（简单保护，生产建议前置网关） */
   DOCS_TOKEN: z.string().optional(),
+  /** 匿名埋点开关：默认开启；设为 false 则关闭 POST /api/v1/telemetry 接收（返回 404） */
+  ENABLE_TELEMETRY: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).optional(),
   /** 图片存储后端：local（默认，本地磁盘）或 s3（S3 兼容：R2/OSS/S3） */
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),

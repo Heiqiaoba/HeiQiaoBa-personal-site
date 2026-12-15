@@ -39,7 +39,7 @@ GET  /api/v1/admin/audit-logs → [{action:"POST /api/v1/admin/permissions", act
 
 - **workers.dev 从我本地网络超时**：验证时我这边 curl 到 `*.workers.dev` 经常超时，是网络环境问题，用户浏览器正常。所有线上验证均以 Render 直连地址为准。
 - **Render 免费层冷启动**：GitHub Actions 定时经实测限流严重（57 小时仅 7 次），**不可靠**。已改用 cron-job.org 外部定时（见 `docs/deploy-free.md`）；前端唤醒提示作为兜底（90 秒）。GitHub workflow 保留但只作补充，已改为超时不失败。
-- **管理员密码**：当前 `admin@heiqiaoba.com` 密码由用户自行修改为 `admin@123456`（旧密码 `eo9pWnWdpodPwyr4` 已失效，原因是我做改密端点验证时触发了重新哈希）。
+- **管理员密码**：管理员账号密码由部署者在部署后自行设置与保管，仓库不记录任何真实凭据。若历史文档/提交中曾出现疑似真实密码，视为已泄露：在 Better Auth 中改密并轮换 `BETTER_AUTH_SECRET`（旧会话随即失效），必要时在 Neon 执行 `DELETE FROM sessions` 强制全量下线。示例占位符见 `backend/.env.example`。
 - **审计测试数据**：线上测试权限 `audit:probe` / `audit:verify` / `audit:probe2` 已全部清理，权限表剩 18 个正常项；审计日志表保留 2 条验证记录，属正常历史。本地测试库有 `test_guest` 角色。
 - **旧 roadmap 已过时**：`docs/roadmap.md` 第六节仍说 sitemap 是静态的，实际已在提交 `2a688a4` 改为后端动态生成。
 

@@ -23,8 +23,16 @@ export type ErrorResponse = z.infer<typeof errorResponseSchema>;
  * userId 由后端在已登录时从会话补全，前端不得伪造。
  */
 export const telemetryEventSchema = z.object({
-  /** 事件类型，如 page_view / note_view / api_error / js_error */
-  type: z.string().min(1).max(100),
+  /** 事件类型白名单（未知类型一律 400，防止任意字符串入库/占满看板） */
+  type: z.enum([
+    'page_view',
+    'note_view',
+    'api_error',
+    'js_error',
+    'unhandled_rejection',
+    'note_create',
+    'click',
+  ]),
   timestamp: z.string().datetime(),
   path: z.string().max(500),
   sessionId: z.string().min(1).max(100),

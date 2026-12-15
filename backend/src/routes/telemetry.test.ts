@@ -64,4 +64,24 @@ describe('telemetry ingest', () => {
     expect(res.statusCode).toBe(400);
     await app.close();
   });
+
+  it('rejects unknown event types with 400 (type allowlist)', async () => {
+    const app = await buildApp();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/telemetry',
+      payload: {
+        events: [
+          {
+            type: 'arbitrary_attacker_event',
+            timestamp: new Date().toISOString(),
+            path: '/',
+            sessionId: 's1',
+          },
+        ],
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    await app.close();
+  });
 });

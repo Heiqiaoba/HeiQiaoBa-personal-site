@@ -21,12 +21,11 @@ function siteBase(): string {
   return (env.BETTER_AUTH_URL || '').replace(/\/+$/, '');
 }
 
-/** 固定路由（首页/列表/项目/关于） */
+/** 固定路由（首页/笔记列表/归档/关于）——不含未实现的 /projects */
 const STATIC_URLS = [
   { path: '/', changefreq: 'weekly', priority: '1.0' },
   { path: '/notes', changefreq: 'weekly', priority: '0.8' },
   { path: '/archives', changefreq: 'weekly', priority: '0.7' },
-  { path: '/projects', changefreq: 'monthly', priority: '0.6' },
   { path: '/about', changefreq: 'monthly', priority: '0.6' },
 ];
 
