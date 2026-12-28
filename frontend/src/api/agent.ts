@@ -23,6 +23,12 @@ export type AgentChatRequest =
       /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
       history?: Array<{ role: 'user' | 'assistant'; content: string }>;
     }
+  | {
+      kind: 'regenerate';
+      sessionId: string;
+      /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    }
   | { kind: 'confirm'; sessionId: string; confirmToken: string; approved: boolean };
 
 export type AgentEvent =
@@ -42,6 +48,7 @@ export type AgentEvent =
         requireConfirm: boolean;
         confirmToken?: string;
         confirmReason?: string;
+        startedAt?: number;
       };
     }
   | {
@@ -53,6 +60,7 @@ export type AgentEvent =
         statusCode: number;
         result: string;
         truncated: boolean;
+        durationMs?: number;
       };
     }
   | {

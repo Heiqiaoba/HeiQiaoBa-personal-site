@@ -89,10 +89,12 @@ describe('Agent chat route', () => {
     const start = events.find((e) => e.event === 'tool_start');
     expect(start?.data.name).toBe('get_public_config');
     expect(start?.data.requireConfirm).toBe(false);
+    expect(typeof start?.data.startedAt).toBe('number');
 
     const result = events.find((e) => e.event === 'tool_result');
     expect(result?.data.ok).toBe(true);
     expect(String(result?.data.result)).toContain('demo');
+    expect(typeof result?.data.durationMs).toBe('number');
 
     const text = events
       .filter((e) => e.event === 'text')
@@ -163,6 +165,19 @@ describe('Agent chat route', () => {
     sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
     const badBody = await send({ kind: 'unknown', message: 'hi' });
     expect(badBody.statusCode).toBe(400);
+  });
+
+  it('regenerate 回退上一条助手回复并重新生成，不重复追加用户提问', async () => {
+    sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
+    const sessionId = '11111111-2222-4333-8444-555555555556';
+    const first = await send({ kind: 'message', message: '查询标签', sessionId });
+    expect(first.statusCode).toBe(200);
+
+    const regen = await send({ kind: 'regenerate', sessionId });
+    expect(regen.statusCode).toBe(200);
+    const events = parseSse(regen.body);
+    expect(events.find((e) => e.event === 'tool_start')?.data.name).toBe('list_tags');
+    expect(events.at(-1)?.event).toBe('done');
   });
 
   it('注册表中每条工具的 method + path 都对应真实 Fastify 路由', () => {

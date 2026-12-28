@@ -3,9 +3,11 @@
  *
  * POST /api/v1/agent/chat
  *   { kind: 'message', message: string, sessionId?: string }
+ *   { kind: 'regenerate', sessionId: string }
  *   { kind: 'confirm', sessionId: string, confirmToken: string, approved: boolean }
  *
  * 事件流：meta / text / tool_start / tool_result / confirm_required / done / error
+ * tool_start 带 startedAt、tool_result 带 durationMs，便于前端展示工具耗时。
  * 会话与待确认令牌仅存内存；客户端会携带历史摘要，进程重启后可由前端重新注入以续聊。
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -22,21 +24,28 @@ import { getAuth, requireAdmin } from '../lib/context.js';
 import { Errors } from '../lib/errors.js';
 import { hasPermission } from '../services/rbac.service.js';
 
+const historySchema = z
+  .array(
+    z.object({
+      role: z.enum(['user', 'assistant']),
+      content: z.string().min(1).max(4000),
+    }),
+  )
+  .max(30)
+  .optional();
+
 const chatBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('message'),
     message: z.string().min(1).max(2000),
     sessionId: z.string().uuid().optional(),
     /** 客户端保存的对话历史，仅在服务端会话缺失时用于恢复上下文 */
-    history: z
-      .array(
-        z.object({
-          role: z.enum(['user', 'assistant']),
-          content: z.string().min(1).max(4000),
-        }),
-      )
-      .max(30)
-      .optional(),
+    history: historySchema,
+  }),
+  z.object({
+    kind: z.literal('regenerate'),
+    sessionId: z.string().uuid(),
+    history: historySchema,
   }),
   z.object({
     kind: z.literal('confirm'),
@@ -160,9 +169,12 @@ function toolStartEvent(
   callId: string,
   toolName: string,
   args: Record<string, unknown>,
+  toolStarts: Map<string, number>,
   confirm?: { token: string; reason?: string },
 ) {
   const spec = getTool(toolName);
+  const startedAt = Date.now();
+  toolStarts.set(callId, startedAt);
   return {
     toolCallId: callId,
     name: toolName,
@@ -172,10 +184,13 @@ function toolStartEvent(
     requireConfirm: Boolean(confirm),
     confirmToken: confirm?.token,
     confirmReason: confirm?.reason,
+    startedAt,
   };
 }
 
-function toolResultEvent(exec: ToolExecutionResult) {
+function toolResultEvent(exec: ToolExecutionResult, toolStarts: Map<string, number>) {
+  const startedAt = toolStarts.get(exec.toolCallId);
+  toolStarts.delete(exec.toolCallId);
   return {
     toolCallId: exec.toolCallId,
     name: exec.name,
@@ -183,6 +198,7 @@ function toolResultEvent(exec: ToolExecutionResult) {
     statusCode: exec.statusCode,
     result: exec.result,
     truncated: exec.truncated,
+    durationMs: startedAt === undefined ? undefined : Math.max(0, Date.now() - startedAt),
   };
 }
 
@@ -228,12 +244,13 @@ export async function agentRoutes(app: FastifyInstance) {
       const session = ensureSession(
         sessionId,
         auth.userId,
-        body.kind === 'message' ? body.history : undefined,
+        body.kind === 'message' || body.kind === 'regenerate' ? body.history : undefined,
       );
       const mock = !isRealLlmEnabled();
       const model = mock ? 'mock-model' : (process.env.LLM_MODEL ?? 'deepseek-chat');
       const sse = createSse(reply);
       const abortController = new AbortController();
+      const toolStarts = new Map<string, number>();
       req.raw.on('close', () => {
         if (!sse.ended) abortController.abort();
       });
@@ -252,7 +269,7 @@ export async function agentRoutes(app: FastifyInstance) {
 
       const observations: ToolObservation[] = [];
       let awaitingConfirm = false;
-      const userMessage = body.kind === 'message' ? body.message : '';
+      let userMessage = body.kind === 'message' ? body.message : '';
 
       try {
         // ---- 确认回合：先执行被确认的工具，再交由模型总结 ----
@@ -261,7 +278,7 @@ export async function agentRoutes(app: FastifyInstance) {
           if (spec && body.approved) {
             sse.send(
               'tool_start',
-              toolStartEvent(pending.toolCallId, pending.toolName, pending.args),
+              toolStartEvent(pending.toolCallId, pending.toolName, pending.args, toolStarts),
             );
             const exec = await executeToolCall({
               app,
@@ -270,7 +287,7 @@ export async function agentRoutes(app: FastifyInstance) {
               toolCallId: pending.toolCallId,
               args: pending.args,
             });
-            sse.send('tool_result', toolResultEvent(exec));
+            sse.send('tool_result', toolResultEvent(exec, toolStarts));
             observations.push({
               toolCallId: exec.toolCallId,
               name: exec.name,
@@ -292,6 +309,17 @@ export async function agentRoutes(app: FastifyInstance) {
           }
         } else if (body.kind === 'message') {
           appendHistory(session, [{ role: 'user', content: body.message }]);
+        } else if (body.kind === 'regenerate') {
+          // 回退上一轮助手的最终回复，避免重复回答；保留用户提问与工具观察
+          while (
+            session.history.length > 0 &&
+            session.history.at(-1)?.role === 'assistant' &&
+            !session.history.at(-1)?.content.startsWith('[tool:')
+          ) {
+            session.history.pop();
+          }
+          userMessage =
+            [...session.history].reverse().find((m) => m.role === 'user')?.content ?? '';
         }
 
         // ---- 模型循环：最多 MAX_STEPS 步，遇到需确认工具立即挂起 ----
@@ -302,10 +330,13 @@ export async function agentRoutes(app: FastifyInstance) {
             observations,
             tools: modelTools,
             signal: abortController.signal,
+            onText: (delta) => sse.send('text', { delta }),
           });
 
-          if (stepResult.text) {
+          if (stepResult.text && !stepResult.streamed) {
             emitText(sse, stepResult.text);
+          }
+          if (stepResult.text) {
             appendHistory(session, [{ role: 'assistant', content: stepResult.text }]);
           }
 
@@ -338,7 +369,7 @@ export async function agentRoutes(app: FastifyInstance) {
               pendingConfirms.set(token, record);
               sse.send(
                 'tool_start',
-                toolStartEvent(call.id, call.name, call.args, {
+                toolStartEvent(call.id, call.name, call.args, toolStarts, {
                   token,
                   reason: spec.confirmReason,
                 }),
@@ -354,7 +385,7 @@ export async function agentRoutes(app: FastifyInstance) {
               awaitingConfirm = true;
               break;
             }
-            sse.send('tool_start', toolStartEvent(call.id, call.name, call.args));
+            sse.send('tool_start', toolStartEvent(call.id, call.name, call.args, toolStarts));
             const exec = await executeToolCall({
               app,
               req,
@@ -362,7 +393,7 @@ export async function agentRoutes(app: FastifyInstance) {
               toolCallId: call.id,
               args: call.args,
             });
-            sse.send('tool_result', toolResultEvent(exec));
+            sse.send('tool_result', toolResultEvent(exec, toolStarts));
             observations.push({
               toolCallId: exec.toolCallId,
               name: exec.name,
@@ -385,6 +416,7 @@ export async function agentRoutes(app: FastifyInstance) {
       } catch (err) {
         sse.send('error', { message: err instanceof Error ? err.message : '处理失败，请稍后重试' });
       } finally {
+        toolStarts.clear();
         sse.send('done', { awaitingConfirm });
         sse.end();
       }

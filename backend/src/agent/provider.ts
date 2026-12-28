@@ -32,6 +32,8 @@ export type ModelStepResult = {
   toolCalls: ToolCall[];
   mock: boolean;
   model: string;
+  /** 文本是否已通过 onText 增量推送，true 时路由层不再重复 emitText */
+  streamed?: boolean;
   usage?: { promptTokens?: number; completionTokens?: number };
 };
 
@@ -52,6 +54,8 @@ export async function runModelStep(input: {
   observations: ToolObservation[];
   tools: ModelToolDef[];
   signal?: AbortSignal;
+  /** 模型输出增量文本时立即回调，用于 SSE token 级真流式推送 */
+  onText?: (delta: string) => void;
 }): Promise<ModelStepResult> {
   if (!isRealLlmEnabled()) {
     return runMockStep(input);
@@ -69,6 +73,7 @@ async function runOpenAiStep(input: {
   observations: ToolObservation[];
   tools: ModelToolDef[];
   signal?: AbortSignal;
+  onText?: (delta: string) => void;
 }): Promise<ModelStepResult> {
   const messages: Record<string, unknown>[] = [{ role: 'system', content: SYSTEM_PROMPT }];
   // session.history 已包含本轮 user 消息和 `[tool:...]` 观察摘要；
@@ -112,11 +117,12 @@ async function runOpenAiStep(input: {
         tool_choice: 'auto',
         temperature: 0.3,
         max_tokens: 1500,
+        stream: true,
       }),
       signal: input.signal ?? AbortSignal.timeout(30_000),
     });
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
+    if (input.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
       throw Errors.badRequest('模型请求已取消');
     }
     throw Errors.internal('模型服务连接失败，请稍后重试');
@@ -126,11 +132,16 @@ async function runOpenAiStep(input: {
     throw Errors.internal(`模型服务返回 ${response.status}，请检查 LLM 配置`);
   }
 
-  let payload: {
+  if (!response.body) {
+    throw Errors.internal('模型服务未返回流式内容');
+  }
+
+  type StreamDelta = {
     choices?: Array<{
-      message?: {
+      delta?: {
         content?: string | null;
         tool_calls?: Array<{
+          index?: number;
           id?: string;
           function?: { name?: string; arguments?: string };
         }>;
@@ -138,20 +149,69 @@ async function runOpenAiStep(input: {
     }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  type ToolAcc = { id: string; name: string; arguments: string };
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const toolAcc = new Map<number, ToolAcc>();
+  let buffer = '';
+  let fullText = '';
+  let usage: { promptTokens?: number; completionTokens?: number } | undefined;
+
   try {
-    payload = (await response.json()) as typeof payload;
-  } catch {
-    throw Errors.internal('模型返回内容无法解析');
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const raw = line.slice(5).trim();
+        if (!raw || raw === '[DONE]') continue;
+        let chunk: StreamDelta;
+        try {
+          chunk = JSON.parse(raw) as StreamDelta;
+        } catch {
+          continue;
+        }
+        if (chunk.usage) {
+          usage = {
+            promptTokens: chunk.usage.prompt_tokens,
+            completionTokens: chunk.usage.completion_tokens,
+          };
+        }
+        const delta = chunk.choices?.[0]?.delta;
+        if (typeof delta?.content === 'string' && delta.content) {
+          fullText += delta.content;
+          input.onText?.(delta.content);
+        }
+        for (const frag of delta?.tool_calls ?? []) {
+          const idx = frag.index ?? 0;
+          const slot = toolAcc.get(idx) ?? { id: '', name: '', arguments: '' };
+          if (frag.id) slot.id = frag.id;
+          if (frag.function?.name) slot.name += frag.function.name;
+          if (frag.function?.arguments) slot.arguments += frag.function.arguments;
+          toolAcc.set(idx, slot);
+        }
+      }
+    }
+  } catch (err) {
+    if (input.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+      throw Errors.badRequest('模型请求已取消');
+    }
+    throw Errors.internal('模型流式返回中断，请稍后重试');
+  } finally {
+    reader.releaseLock();
   }
 
-  const message = payload.choices?.[0]?.message;
   const toolCalls: ToolCall[] = [];
-  for (const raw of message?.tool_calls ?? []) {
-    const name = raw.function?.name;
+  for (const raw of toolAcc.values()) {
+    const name = raw.name;
     if (!name || !getTool(name)) continue;
     let args: Record<string, unknown> = {};
     try {
-      const parsed = JSON.parse(raw.function?.arguments || '{}') as unknown;
+      const parsed = JSON.parse(raw.arguments || '{}') as unknown;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         args = parsed as Record<string, unknown>;
       }
@@ -162,14 +222,12 @@ async function runOpenAiStep(input: {
   }
 
   return {
-    text: message?.content?.trim() ?? '',
+    text: fullText.trim(),
     toolCalls,
     mock: false,
     model: env.LLM_MODEL,
-    usage: {
-      promptTokens: payload.usage?.prompt_tokens,
-      completionTokens: payload.usage?.completion_tokens,
-    },
+    streamed: true,
+    usage,
   };
 }
 

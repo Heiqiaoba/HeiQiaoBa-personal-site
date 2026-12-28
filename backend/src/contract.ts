@@ -32,6 +32,8 @@ export const telemetryEventSchema = z.object({
     'unhandled_rejection',
     'note_create',
     'click',
+    'agent_action',
+    'agent_feedback',
   ]),
   timestamp: z.string().datetime(),
   path: z.string().max(500),

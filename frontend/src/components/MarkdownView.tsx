@@ -46,7 +46,15 @@ function languageOf(className?: string): string | undefined {
 }
 
 /** 代码块：自带语言标签和复制按钮（React 组件，定位稳定） */
-function CodeBlock({ children, className }: { children: ReactNode; className?: string }) {
+function CodeBlock({
+  children,
+  className,
+  compact = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  compact?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // 取 pure text：react-markdown 传入的 children 可能是多行 <code> 节点
@@ -67,8 +75,12 @@ function CodeBlock({ children, className }: { children: ReactNode; className?: s
   };
 
   return (
-    <div className="code-block group relative my-5 overflow-hidden rounded-lg bg-[#1f2937]">
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-1.5">
+    <div
+      className={`code-block group relative overflow-hidden rounded-lg bg-[#1f2937] ${compact ? 'my-2.5' : 'my-5'}`}
+    >
+      <div
+        className={`flex items-center justify-between border-b border-white/10 ${compact ? 'px-3 py-1' : 'px-4 py-1.5'}`}
+      >
         <span className="text-xs text-gray-400">{lang ?? 'text'}</span>
         <span className="flex items-center gap-1">
           {foldable && (
@@ -90,7 +102,7 @@ function CodeBlock({ children, className }: { children: ReactNode; className?: s
         </span>
       </div>
       <pre
-        className={`!m-0 !overflow-x-auto !bg-transparent !p-4 !text-sm ${foldable && !expanded ? 'max-h-[420px] overflow-y-hidden' : ''}`}
+        className={`!m-0 !overflow-x-auto !bg-transparent ${compact ? '!p-3 !text-xs' : '!p-4 !text-sm'} ${foldable && !expanded ? 'max-h-[420px] overflow-y-hidden' : ''}`}
       >
         <code className={className}>{children}</code>
       </pre>
@@ -111,14 +123,20 @@ function extractText(node: ReactNode): string {
   return '';
 }
 
-export function MarkdownView({ content }: { content: string }) {
+export function MarkdownView({ content, compact = false }: { content: string; compact?: boolean }) {
   // rehype-highlight 插件带配置，需要稳定引用避免每次渲染重建
   const rehypePlugins = useMemo<ComponentProps<typeof ReactMarkdown>['rehypePlugins']>(
     () => [[rehypeHighlight, { languages: LANGUAGES, subset: Object.keys(LANGUAGES) }], rehypeSlug],
     [],
   );
   return (
-    <div className="prose max-w-none !leading-[1.9] text-[color:var(--text)]">
+    <div
+      className={
+        compact
+          ? 'agent-chat-markdown prose prose-sm max-w-none !text-[13px] !leading-[1.65] text-[color:var(--text)]'
+          : 'prose max-w-none !leading-[1.9] text-[color:var(--text)]'
+      }
+    >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={rehypePlugins}
@@ -133,9 +151,13 @@ export function MarkdownView({ content }: { content: string }) {
               if (languageOf(props.className) === 'mermaid') {
                 return <MermaidBlock chart={extractText(props.children)} />;
               }
-              return <CodeBlock className={props.className}>{props.children}</CodeBlock>;
+              return (
+                <CodeBlock className={props.className} compact={compact}>
+                  {props.children}
+                </CodeBlock>
+              );
             }
-            return <CodeBlock>{children}</CodeBlock>;
+            return <CodeBlock compact={compact}>{children}</CodeBlock>;
           },
           // 行内代码不加 pre 背景
           code: ({ className, children }) => <code className={className}>{children}</code>,
