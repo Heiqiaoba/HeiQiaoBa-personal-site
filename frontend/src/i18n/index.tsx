@@ -2,7 +2,7 @@
  * 轻量 i18n：不引入额外依赖，用上下文提供 t() 与语言切换。
  * 语言持久化到 localStorage，首次访问按浏览器语言自动选择。
  */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { type ReactNode, createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 export type Lang = 'zh' | 'en';
 
@@ -42,7 +42,8 @@ export const dict = {
     'home.note.sample1': '为什么我想有一个自己的地方',
     'home.note.sample2': '数字花园：让笔记慢慢生长',
     'home.note.sample3': '从零搭一套全栈开发脚手架',
-    'home.about.text': '你好，我是黑巧巴。一个喜欢把东西做出来、也喜欢把过程写下来的开发者。这里收集我的笔记、项目和一些零散的想法。',
+    'home.about.text':
+      '你好，我是黑巧巴。一个喜欢把东西做出来、也喜欢把过程写下来的开发者。这里收集我的笔记、项目和一些零散的想法。',
     'login.title': '登录',
     'login.subtitle': '登录后可同步点赞与阅读记录；只有作者能进入写作台',
     'login.email': '邮箱',
@@ -162,12 +163,14 @@ export const dict = {
     'settings.minLen': '新密码至少 8 位',
     'about.title': '关于我',
     'about.intro': '你好，我是黑巧巴，一个喜欢把东西做出来的开发者。',
-    'about.p1': '我写的系统，从这一个个人站开始。它承载了我对"工具应该是什么样"的一些想法：简单、可靠、数据在自己手里。',
-    'about.p2': '平时关注 Web 开发、开发者工具和产品设计。喜欢把复杂的东西拆开，再重新组装成更简单的样子。',
-    'about.p3': '这个站点使用的技术：React、TypeScript、Fastify、PostgreSQL、ByteMD。所有代码都在 GitHub 上开源。',
+    'about.p1':
+      '我写的系统，从这一个个人站开始。它承载了我对"工具应该是什么样"的一些想法：简单、可靠、数据在自己手里。',
+    'about.p2':
+      '平时关注 Web 开发、开发者工具和产品设计。喜欢把复杂的东西拆开，再重新组装成更简单的样子。',
+    'about.p3':
+      '这个站点使用的技术：React、TypeScript、Fastify、PostgreSQL、ByteMD。所有代码都在 GitHub 上开源。',
     'about.contact': '联系方式',
     'about.email': '邮箱',
-
 
     'notes.toc': '目录',
     'notes.series': '系列',
@@ -290,7 +293,8 @@ export const dict = {
     'nav.login': 'Sign in',
     'nav.logout': 'Sign out',
     'home.title': "Hi, I'm Heiqiao",
-    'home.intro': 'A quiet corner for notes, projects, and everyday thoughts. Written slowly, growing slowly.',
+    'home.intro':
+      'A quiet corner for notes, projects, and everyday thoughts. Written slowly, growing slowly.',
     'home.notes': 'Recent Notes',
     'home.projects': 'Projects',
     'portal.badge': 'Portfolio',
@@ -301,7 +305,8 @@ export const dict = {
     'home.health.loading': 'Checking…',
     'home.health.title': 'Site status',
     'wake.waking.title': 'Waking up the site',
-    'wake.waking.desc': 'The site was sleeping and is starting up. This usually takes about 30 seconds — please wait…',
+    'wake.waking.desc':
+      'The site was sleeping and is starting up. This usually takes about 30 seconds — please wait…',
     'wake.ok.title': 'Site is ready',
     'wake.ok.desc': 'Content has been refreshed automatically',
     'wake.failed.title': 'Temporarily unreachable',
@@ -318,9 +323,11 @@ export const dict = {
     'home.note.sample1': 'Why I wanted a place of my own',
     'home.note.sample2': 'Digital gardening: letting notes grow slowly',
     'home.note.sample3': 'Building a fullstack starter from scratch',
-    'home.about.text': "Hi, I'm Heiqiao — a developer who likes building things and writing about the process. This is where my notes, projects, and stray thoughts collect.",
+    'home.about.text':
+      "Hi, I'm Heiqiao — a developer who likes building things and writing about the process. This is where my notes, projects, and stray thoughts collect.",
     'login.title': 'Sign in',
-    'login.subtitle': 'Sign in to sync likes and reading history; only the author can access the writing desk',
+    'login.subtitle':
+      'Sign in to sync likes and reading history; only the author can access the writing desk',
     'login.email': 'Email',
     'login.password': 'Password',
     'login.passwordPlaceholder': 'At least 8 characters',
@@ -360,7 +367,8 @@ export const dict = {
     'notes.minRead': 'min read',
     'notes.import': 'Import Markdown',
     'notes.export': 'Export Markdown',
-    'notes.importHint': 'Paste Markdown with frontmatter; multiple documents can be imported at once.',
+    'notes.importHint':
+      'Paste Markdown with frontmatter; multiple documents can be imported at once.',
     'notes.imported': 'Imported',
     'notes.skipped': 'Skipped',
     'notes.exportFailed': 'Export failed',
@@ -376,7 +384,8 @@ export const dict = {
     'fav.all': 'All',
     'fav.export': 'Export',
     'fav.import': 'Import',
-    'fav.importHint': 'Import a previously exported JSON backup; favorites are merged and deduplicated.',
+    'fav.importHint':
+      'Import a previously exported JSON backup; favorites are merged and deduplicated.',
     'fav.importFile': 'Choose JSON file',
     'fav.importPaste': 'Or paste JSON content:',
     'fav.imported': 'Imported',
@@ -390,7 +399,8 @@ export const dict = {
     'versions.hint': 'Every save creates a snapshot; restore any of the last 20 versions.',
     'versions.empty': 'No versions yet',
     'versions.restore': 'Restore',
-    'versions.restoreConfirm': 'Restore to this version? Current content will be saved as a snapshot first.',
+    'versions.restoreConfirm':
+      'Restore to this version? Current content will be saved as a snapshot first.',
     'versions.restored': 'Version restored',
     'images.title': 'Images',
     'images.empty': 'No images uploaded yet',
@@ -438,12 +448,14 @@ export const dict = {
     'settings.minLen': 'New password must be at least 8 characters',
     'about.title': 'About Me',
     'about.intro': "Hi, I'm Heiqiao, a developer who likes building things.",
-    'about.p1': 'The systems I write start with this personal site. It carries some of my ideas about what tools should be: simple, reliable, and with your data in your own hands.',
-    'about.p2': 'I care about web development, developer tools, and product design. I like taking complex things apart and reassembling them into something simpler.',
-    'about.p3': 'This site runs on React, TypeScript, Fastify, PostgreSQL, and ByteMD. All the code is open source on GitHub.',
+    'about.p1':
+      'The systems I write start with this personal site. It carries some of my ideas about what tools should be: simple, reliable, and with your data in your own hands.',
+    'about.p2':
+      'I care about web development, developer tools, and product design. I like taking complex things apart and reassembling them into something simpler.',
+    'about.p3':
+      'This site runs on React, TypeScript, Fastify, PostgreSQL, and ByteMD. All the code is open source on GitHub.',
     'about.contact': 'Contact',
     'about.email': 'Email',
-
 
     'notes.toc': 'Contents',
     'notes.series': 'Series',
@@ -522,7 +534,8 @@ export const dict = {
     'users.deleteConfirm': 'Delete this user? This cannot be undone.',
     'users.deleted': 'User deleted',
     'roles.title': 'Roles',
-    'roles.subtitle': 'Create roles and assign button-level permissions. Built-in roles are read-only.',
+    'roles.subtitle':
+      'Create roles and assign button-level permissions. Built-in roles are read-only.',
     'roles.new': 'New role',
     'roles.edit': 'Edit role',
     'roles.editBtn': 'Edit',
@@ -539,7 +552,8 @@ export const dict = {
     'roles.updated': 'Role updated',
     'roles.deleteConfirm': 'Delete this role?',
     'perms.title': 'Permissions',
-    'perms.subtitle': 'Manage all button-level permission codes. Built-in permissions cannot be deleted.',
+    'perms.subtitle':
+      'Manage all button-level permission codes. Built-in permissions cannot be deleted.',
     'perms.new': 'New permission',
     'perms.editBtn': 'Edit',
     'perms.deleteBtn': 'Delete',

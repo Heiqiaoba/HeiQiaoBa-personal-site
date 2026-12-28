@@ -1,18 +1,18 @@
+import frontmatter from '@bytemd/plugin-frontmatter';
+import gfm from '@bytemd/plugin-gfm';
+import highlight from '@bytemd/plugin-highlight';
+import math from '@bytemd/plugin-math';
+import mediumZoom from '@bytemd/plugin-medium-zoom';
 /**
  * 基于 ByteMD 的 Markdown 编辑器（vanBlog 同款内核），带 GFM / 数学公式 /
  * 代码高亮 / 图片缩放 / frontmatter 插件。
  * 图片上传走 ByteMD 内置 uploadImages：工具栏按钮、粘贴、拖拽自动触发。
  */
 import { Editor } from '@bytemd/react';
-import gfm from '@bytemd/plugin-gfm';
-import highlight from '@bytemd/plugin-highlight';
-import math from '@bytemd/plugin-math';
-import mediumZoom from '@bytemd/plugin-medium-zoom';
-import frontmatter from '@bytemd/plugin-frontmatter';
 import 'bytemd/dist/index.css';
 import 'katex/dist/katex.min.css';
-import { useMemo, useState } from 'react';
 import { api } from '@/api/client';
+import { useMemo, useState } from 'react';
 
 type Props = {
   value: string;
@@ -24,10 +24,7 @@ type UploadedImage = { url: string; alt: string; title: string };
 
 export function MarkdownEditor({ value, onChange, placeholder }: Props) {
   const [uploading, setUploading] = useState(false);
-  const plugins = useMemo(
-    () => [gfm(), highlight(), math(), mediumZoom(), frontmatter()],
-    [],
-  );
+  const plugins = useMemo(() => [gfm(), highlight(), math(), mediumZoom(), frontmatter()], []);
 
   /** ByteMD 内置上传回调：拿到 File[]，返回 {url, alt, title}[] */
   const uploadImages = async (files: File[]): Promise<UploadedImage[]> => {

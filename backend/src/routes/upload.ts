@@ -8,11 +8,11 @@
  * 仅管理员可用，文件类型与大小有限制，文件名用 UUID 防止覆盖与路径穿越。
  */
 import type { FastifyInstance } from 'fastify';
+import sharp from 'sharp';
+import { z } from 'zod';
 import { requirePermission } from '../lib/context.js';
 import { Errors } from '../lib/errors.js';
 import { storage } from '../lib/storage.js';
-import { z } from 'zod';
-import sharp from 'sharp';
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 // 允许常见位图；不允许 SVG（可作为脚本载体导致存储型 XSS）

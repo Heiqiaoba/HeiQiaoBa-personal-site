@@ -22,10 +22,15 @@ interface State {
 /** 函数包装：把 i18n 文案作为 props 传给 class 组件（class 不能直接用 hook） */
 export function ErrorBoundary(props: Props) {
   const { t } = useI18n();
-  return <ErrorBoundaryInner {...props} labels={{ title: t('error.title'), retry: t('error.retry') }} />;
+  return (
+    <ErrorBoundaryInner {...props} labels={{ title: t('error.title'), retry: t('error.retry') }} />
+  );
 }
 
-class ErrorBoundaryInner extends Component<Props & { labels: { title: string; retry: string } }, State> {
+class ErrorBoundaryInner extends Component<
+  Props & { labels: { title: string; retry: string } },
+  State
+> {
   override state: State = { error: null };
 
   /**

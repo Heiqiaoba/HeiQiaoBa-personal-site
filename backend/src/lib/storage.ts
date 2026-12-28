@@ -10,7 +10,10 @@
 import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectCommand,
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
 } from '@aws-sdk/client-s3';
 import { env } from '../config/env.js';
 
@@ -71,13 +74,24 @@ class S3Storage implements StorageProvider {
     publicUrl: env.S3_PUBLIC_URL,
   };
 
-  private client() {
+  private config() {
     const c = this.cfg;
     if (!c.endpoint || !c.bucket || !c.accessKey || !c.secretKey || !c.publicUrl) {
       throw new Error(
         'S3 storage selected but not configured. Set S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_PUBLIC_URL.',
       );
     }
+    return {
+      endpoint: c.endpoint,
+      bucket: c.bucket,
+      accessKey: c.accessKey,
+      secretKey: c.secretKey,
+      publicUrl: c.publicUrl,
+    };
+  }
+
+  private client() {
+    const c = this.config();
     return new S3Client({
       region: 'auto',
       endpoint: c.endpoint,
@@ -87,37 +101,48 @@ class S3Storage implements StorageProvider {
   }
 
   private publicUrl(name: string) {
-    return `${this.cfg.publicUrl!.replace(/\/+$/, '')}/${name}`;
+    return `${this.config().publicUrl.replace(/\/+$/, '')}/${name}`;
   }
 
   async put(name: string, data: Buffer, mime: string): Promise<string> {
     await this.client().send(
-      new PutObjectCommand({ Bucket: this.cfg.bucket!, Key: name, Body: data, ContentType: mime }),
+      new PutObjectCommand({
+        Bucket: this.config().bucket,
+        Key: name,
+        Body: data,
+        ContentType: mime,
+      }),
     );
     return this.publicUrl(name);
   }
 
   async list(): Promise<StoredFile[]> {
     const objects = await this.client().send(
-      new ListObjectsV2Command({ Bucket: this.cfg.bucket! }),
+      new ListObjectsV2Command({ Bucket: this.config().bucket }),
     );
     return (objects.Contents ?? [])
-      .filter((o) => o.Key && !o.Key.startsWith('_') && !o.Key.endsWith('/'))
-      .map((o) => ({
-        name: o.Key!,
-        url: this.publicUrl(o.Key!),
-        size: o.Size ?? 0,
-        createdAt: (o.LastModified ?? new Date()).toISOString(),
-      }))
+      .flatMap((o) =>
+        o.Key && !o.Key.startsWith('_') && !o.Key.endsWith('/')
+          ? [
+              {
+                name: o.Key,
+                url: this.publicUrl(o.Key),
+                size: o.Size ?? 0,
+                createdAt: (o.LastModified ?? new Date()).toISOString(),
+              },
+            ]
+          : [],
+      )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async remove(name: string) {
     // 防路径穿越：只允许简单文件名
     if (!/^[a-zA-Z0-9._-]+$/.test(name)) throw new Error('Invalid filename');
-    await this.client().send(new DeleteObjectCommand({ Bucket: this.cfg.bucket!, Key: name }));
+    await this.client().send(new DeleteObjectCommand({ Bucket: this.config().bucket, Key: name }));
   }
 }
 
 /** 当前生效的存储实现 */
-export const storage: StorageProvider = env.STORAGE_DRIVER === 's3' ? new S3Storage() : new LocalStorage();
+export const storage: StorageProvider =
+  env.STORAGE_DRIVER === 's3' ? new S3Storage() : new LocalStorage();

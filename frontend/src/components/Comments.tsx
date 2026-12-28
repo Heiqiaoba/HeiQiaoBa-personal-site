@@ -1,3 +1,5 @@
+import { api } from '@/api/client';
+import { Typography } from 'antd';
 /**
  * 评论组件：Giscus（基于 GitHub Discussions，零数据库、免自建审核）。
  *
@@ -5,8 +7,6 @@
  * 四项都填才渲染；未配置时静默隐藏。改配置无需重新构建前端。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Typography } from 'antd';
-import { api } from '@/api/client';
 
 const { Paragraph } = Typography;
 
@@ -26,9 +26,13 @@ export function Comments({ slug }: { slug: string }) {
     let active = true;
     api
       .get<{ giscus: GiscusConfig | null }>('/public-config')
-      .then((res) => { if (active) setCfg(res.giscus); })
+      .then((res) => {
+        if (active) setCfg(res.giscus);
+      })
       .catch(() => {});
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -46,12 +50,17 @@ export function Comments({ slug }: { slug: string }) {
     script.setAttribute('data-reactions-enabled', '1');
     script.setAttribute('data-emit-metadata', '0');
     script.setAttribute('data-input-position', 'top');
-    script.setAttribute('data-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    script.setAttribute(
+      'data-theme',
+      document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+    );
     script.setAttribute('data-lang', 'zh-CN');
     script.setAttribute('crossorigin', 'anonymous');
     script.async = true;
     container.appendChild(script);
-    return () => { container.innerHTML = ''; };
+    return () => {
+      container.innerHTML = '';
+    };
   }, [cfg, slug]);
 
   if (!cfg) return null;

@@ -12,26 +12,26 @@ import { AuthGuard } from '@/components/AuthGuard';
 import { DeskLayout } from '@/components/DeskLayout';
 import { useI18n } from '@/i18n';
 import { usePermissions } from '@/lib/permissions';
+import { About } from '@/routes/About';
+import { Account } from '@/routes/Account';
+import { Archives } from '@/routes/Archives';
+import { Favorites } from '@/routes/Favorites';
 import { Home } from '@/routes/Home';
 import { Login } from '@/routes/Login';
 import { NotFound } from '@/routes/NotFound';
 import { NoteDetail } from '@/routes/NoteDetail';
 import { Notes } from '@/routes/Notes';
-import { About } from '@/routes/About';
-import { Archives } from '@/routes/Archives';
-import { Tags } from '@/routes/Tags';
 import { Search } from '@/routes/Search';
+import { Tags } from '@/routes/Tags';
 import { AdminNotes } from '@/routes/admin/AdminNotes';
-import { DeskOverview } from '@/routes/admin/DeskOverview';
-import { NoteEditor } from '@/routes/admin/NoteEditor';
-import { Images } from '@/routes/admin/Images';
 import { Analytics } from '@/routes/admin/Analytics';
-import { Users } from '@/routes/admin/Users';
-import { Roles } from '@/routes/admin/Roles';
-import { Permissions } from '@/routes/admin/Permissions';
-import { Account } from '@/routes/Account';
-import { Favorites } from '@/routes/Favorites';
 import { AuditLogs } from '@/routes/admin/AuditLogs';
+import { DeskOverview } from '@/routes/admin/DeskOverview';
+import { Images } from '@/routes/admin/Images';
+import { NoteEditor } from '@/routes/admin/NoteEditor';
+import { Permissions } from '@/routes/admin/Permissions';
+import { Roles } from '@/routes/admin/Roles';
+import { Users } from '@/routes/admin/Users';
 import { ConfigProvider, Layout } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { Route, Routes, useLocation } from 'react-router-dom';
@@ -61,26 +61,157 @@ export function App() {
             <Route path="/notes/:slug" element={<NoteDetail />} />
             <Route path="/about" element={<About />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/account" element={<AuthGuard><Account /></AuthGuard>} />
-            <Route path="/write" element={<AdminGuard><DeskLayout><DeskOverview /></DeskLayout></AdminGuard>} />
-            <Route path="/write/articles" element={<AdminGuard><DeskLayout><AdminNotes key="articles" /></DeskLayout></AdminGuard>} />
-            <Route path="/write/drafts" element={<AdminGuard><DeskLayout><AdminNotes key="drafts" mode="drafts" /></DeskLayout></AdminGuard>} />
-            <Route path="/write/images" element={<AdminGuard><DeskLayout><Images /></DeskLayout></AdminGuard>} />
-            <Route path="/write/analytics" element={<AdminGuard><PermissionGuard perm="analytics:read"><DeskLayout><Analytics /></DeskLayout></PermissionGuard></AdminGuard>} />
-            <Route path="/write/users" element={<AdminGuard><PermissionGuard perm="user:read"><DeskLayout><Users /></DeskLayout></PermissionGuard></AdminGuard>} />
-            <Route path="/write/roles" element={<AdminGuard><PermissionGuard perm="role:read"><DeskLayout><Roles /></DeskLayout></PermissionGuard></AdminGuard>} />
-            <Route path="/write/permissions" element={<AdminGuard><PermissionGuard perm="permission:read"><DeskLayout><Permissions /></DeskLayout></PermissionGuard></AdminGuard>} />
-            <Route path="/write/audit" element={<AdminGuard><PermissionGuard perm="audit:read"><DeskLayout><AuditLogs /></DeskLayout></PermissionGuard></AdminGuard>} />
-            <Route path="/write/settings" element={<AdminGuard><DeskLayout><Account /></DeskLayout></AdminGuard>} />
-            <Route path="/write/new" element={<AdminGuard><PermissionGuard perm="note:create"><DeskLayout><NoteEditor /></DeskLayout></PermissionGuard></AdminGuard>} />
-            <Route path="/write/:id" element={<AdminGuard><PermissionGuard perm="note:update"><DeskLayout><NoteEditor /></DeskLayout></PermissionGuard></AdminGuard>} />
+            <Route
+              path="/account"
+              element={
+                <AuthGuard>
+                  <Account />
+                </AuthGuard>
+              }
+            />
+            <Route
+              path="/write"
+              element={
+                <AdminGuard>
+                  <DeskLayout>
+                    <DeskOverview />
+                  </DeskLayout>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/articles"
+              element={
+                <AdminGuard>
+                  <DeskLayout>
+                    <AdminNotes key="articles" />
+                  </DeskLayout>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/drafts"
+              element={
+                <AdminGuard>
+                  <DeskLayout>
+                    <AdminNotes key="drafts" mode="drafts" />
+                  </DeskLayout>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/images"
+              element={
+                <AdminGuard>
+                  <DeskLayout>
+                    <Images />
+                  </DeskLayout>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/analytics"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="analytics:read">
+                    <DeskLayout>
+                      <Analytics />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/users"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="user:read">
+                    <DeskLayout>
+                      <Users />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/roles"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="role:read">
+                    <DeskLayout>
+                      <Roles />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/permissions"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="permission:read">
+                    <DeskLayout>
+                      <Permissions />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/audit"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="audit:read">
+                    <DeskLayout>
+                      <AuditLogs />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/settings"
+              element={
+                <AdminGuard>
+                  <DeskLayout>
+                    <Account />
+                  </DeskLayout>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/new"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="note:create">
+                    <DeskLayout>
+                      <NoteEditor />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
+            <Route
+              path="/write/:id"
+              element={
+                <AdminGuard>
+                  <PermissionGuard perm="note:update">
+                    <DeskLayout>
+                      <NoteEditor />
+                    </DeskLayout>
+                  </PermissionGuard>
+                </AdminGuard>
+              }
+            />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Content>
         {!isDesk && (
           <Footer className="!bg-transparent !text-center !text-black/40">
             © {new Date().getFullYear()} {t('site.name')} · {t('footer.rights')}
-            <a href="/feed.xml" className="ml-3 hover:text-[color:var(--brand)]">RSS</a>
+            <a href="/feed.xml" className="ml-3 hover:text-[color:var(--brand)]">
+              RSS
+            </a>
           </Footer>
         )}
         {/* 管理员专属 Agent 浮窗：全站任意页面可见，体验层判定，真边界在后端 requireAdmin */}

@@ -1,3 +1,5 @@
+import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
+import { ZodError, flattenError } from 'zod';
 /**
  * 全局错误处理中间件：把所有异常归一成共享契约的 ErrorResponse 响应。
  *
@@ -7,8 +9,6 @@
  * 未知错误只记录服务端日志并返回泛化 500，避免向客户端泄露内部细节。
  */
 import type { ErrorResponse } from '../contract.js';
-import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
-import { ZodError, flattenError } from 'zod';
 import { AppError } from '../lib/errors.js';
 
 /**

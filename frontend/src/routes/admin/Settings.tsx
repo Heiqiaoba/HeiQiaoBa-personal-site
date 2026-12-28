@@ -1,9 +1,9 @@
+import { api } from '@/api/client';
 /**
  * 账户设置：修改作者密码（Better Auth /api/auth/change-password）。
  * 改完后会话可能失效，提示用户重新登录。
  */
 import { useI18n } from '@/i18n';
-import { api } from '@/api/client';
 import { signOutAndClear } from '@/lib/auth-client';
 import { Button, Card, Form, Input, Typography, message } from 'antd';
 import { useState } from 'react';
@@ -41,12 +41,18 @@ export function Settings() {
 
   return (
     <div className="mx-auto max-w-[640px] px-6 py-10">
-      <Title level={2} className="!mb-6">{t('settings.title')}</Title>
+      <Title level={2} className="!mb-6">
+        {t('settings.title')}
+      </Title>
       <Card>
         <Title level={4}>{t('settings.password')}</Title>
         <Paragraph type="secondary">{t('settings.password')}</Paragraph>
         <Form layout="vertical" onFinish={onSubmit} requiredMark={false}>
-          <Form.Item label={t('settings.current')} name="currentPassword" rules={[{ required: true }]}>
+          <Form.Item
+            label={t('settings.current')}
+            name="currentPassword"
+            rules={[{ required: true }]}
+          >
             <Input.Password autoComplete="current-password" />
           </Form.Item>
           <Form.Item

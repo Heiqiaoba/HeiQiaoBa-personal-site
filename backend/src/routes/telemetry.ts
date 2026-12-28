@@ -1,3 +1,5 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { env } from '../config/env.js';
 /**
  * 埋点接收路由模块：单条 POST /telemetry，批量接收前端事件。
  *
@@ -11,8 +13,6 @@
  * - 立即返回 202 Accepted，落地耗时不阻塞客户端。
  */
 import { telemetryBatchSchema, telemetryQuerySchema } from '../contract.js';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { env } from '../config/env.js';
 import { requirePermission, resolveSession } from '../lib/context.js';
 import { writeTelemetry } from '../lib/telemetry-sink.js';
 import { parseBody, parseQuery } from '../middleware/validation.js';
@@ -45,7 +45,10 @@ export async function telemetryRoutes(app: FastifyInstance) {
   // 看板数据：仅管理员可访问
   app.get(
     '/telemetry/dashboard',
-    { onRequest: [requirePermission('analytics:read')], schema: { tags: ['telemetry'], summary: '埋点看板数据' } },
+    {
+      onRequest: [requirePermission('analytics:read')],
+      schema: { tags: ['telemetry'], summary: '埋点看板数据' },
+    },
     async (req) => {
       const query = parseQuery(telemetryQuerySchema, req);
       const [dashboard, usage] = await Promise.all([getDashboard(query), telemetryUsage()]);

@@ -6,10 +6,10 @@
  * 也不被其他模块导入（测试走 buildApp + inject，不经过这里）。
  */
 import { buildApp } from './app.js';
-import { cleanupTelemetry } from './services/telemetry.service.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { closeDb } from './db/index.js';
+import { cleanupTelemetry } from './services/telemetry.service.js';
 
 /** 启动服务并挂接 SIGTERM/SIGINT 信号处理；启动失败以非零码退出 */
 async function main() {

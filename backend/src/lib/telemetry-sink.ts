@@ -1,3 +1,5 @@
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 /**
  * 埋点落地（sink）模块：唯一负责把前端上报事件写出去的边界。
  *
@@ -7,8 +9,6 @@
  * 在 write 内追加出口，路由层与事件格式都无需改动。
  */
 import type { TelemetryEvent } from '../contract.js';
-import { env } from '../config/env.js';
-import { logger } from '../config/logger.js';
 import { db, schema } from '../db/index.js';
 
 /**

@@ -42,7 +42,10 @@ export function useCreatePermission() {
 export function useUpdatePermission() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, ...input }: {
+    mutationFn: ({
+      id,
+      ...input
+    }: {
       id: string;
       code?: string;
       name?: string;
@@ -61,10 +64,16 @@ export function useDeletePermission() {
 }
 
 export function useUsers() {
-  return useQuery({ queryKey: ['rbac', 'users'], queryFn: () => api.get<UserRow[]>('/admin/users') });
+  return useQuery({
+    queryKey: ['rbac', 'users'],
+    queryFn: () => api.get<UserRow[]>('/admin/users'),
+  });
 }
 export function useRoles() {
-  return useQuery({ queryKey: ['rbac', 'roles'], queryFn: () => api.get<RoleRow[]>('/admin/roles') });
+  return useQuery({
+    queryKey: ['rbac', 'roles'],
+    queryFn: () => api.get<RoleRow[]>('/admin/roles'),
+  });
 }
 export function usePermissionsList() {
   return useQuery({
@@ -107,15 +116,22 @@ export function useBanUser() {
 export function useCreateRole() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { code: string; name: string; description: string; permissionIds: string[] }) =>
-      api.post('/admin/roles', input),
+    mutationFn: (input: {
+      code: string;
+      name: string;
+      description: string;
+      permissionIds: string[];
+    }) => api.post('/admin/roles', input),
     onSuccess: invalidate,
   });
 }
 export function useUpdateRole() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, ...input }: {
+    mutationFn: ({
+      id,
+      ...input
+    }: {
       id: string;
       name?: string;
       description?: string;

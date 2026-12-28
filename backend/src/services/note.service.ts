@@ -4,7 +4,7 @@
  * 公开查询只返回 status=published；管理端查询返回全部。
  * 标签以名称存储，写入时按名称复用/创建 tag，并重建 note_tags 关联。
  */
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { type SQL, and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import type { CreateNoteInput, Note, NoteListQuery, UpdateNoteInput } from '../contract.js';
 import { db, schema } from '../db/index.js';
 import { Errors } from '../lib/errors.js';
@@ -90,13 +90,12 @@ export async function listNotes(query: NoteListQuery, publicOnly: boolean) {
   // 关键词搜索：标题 / 摘要 / 正文
   if (query.keyword?.trim()) {
     const kw = `%${query.keyword.trim()}%`;
-    conditions.push(
-      or(
-        ilike(schema.notes.title, kw),
-        ilike(schema.notes.summary, kw),
-        ilike(schema.notes.content, kw),
-      )!,
+    const kwCondition = or(
+      ilike(schema.notes.title, kw),
+      ilike(schema.notes.summary, kw),
+      ilike(schema.notes.content, kw),
     );
+    if (kwCondition) conditions.push(kwCondition);
   }
 
   // 发布时间范围过滤（搜索页用；日期字符串直接按文本比较即可命中当天）
@@ -272,9 +271,10 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<No
   await db.update(schema.notes).set(patch).where(eq(schema.notes.id, id));
   if (input.tags !== undefined) await syncTags(id, input.tags);
   const [updated] = await db.select().from(schema.notes).where(eq(schema.notes.id, id)).limit(1);
+  if (!updated) throw Errors.notFound('Note not found');
   const tagMap = await tagsForNotes([id]);
   const likeMap = await likeCountsForNotes([id]);
-  return toDTO(updated!, tagMap.get(id) ?? [], likeMap.get(id) ?? 0);
+  return toDTO(updated, tagMap.get(id) ?? [], likeMap.get(id) ?? 0);
 }
 
 /** 删除笔记（关联标签会自动级联删除） */
@@ -297,7 +297,10 @@ export async function getNoteById(id: string): Promise<Note> {
  * 切换点赞：同一 noteId + userId 已有点赞则取消，否则新增。
  * 返回 { liked, likeCount }。userId 由客户端生成并持久化（登录前后稳定）。
  */
-export async function toggleLike(noteId: string, userId: string): Promise<{ liked: boolean; likeCount: number }> {
+export async function toggleLike(
+  noteId: string,
+  userId: string,
+): Promise<{ liked: boolean; likeCount: number }> {
   const [note] = await db.select().from(schema.notes).where(eq(schema.notes.id, noteId)).limit(1);
   if (!note || note.status !== 'published') throw Errors.notFound('Note not found');
 
@@ -307,8 +310,9 @@ export async function toggleLike(noteId: string, userId: string): Promise<{ like
     .where(and(eq(schema.likes.noteId, noteId), eq(schema.likes.userId, userId)))
     .limit(1);
 
-  if (existing.length) {
-    await db.delete(schema.likes).where(eq(schema.likes.id, existing[0]!.id));
+  const [like] = existing;
+  if (like) {
+    await db.delete(schema.likes).where(eq(schema.likes.id, like.id));
   } else {
     await db.insert(schema.likes).values({ id: crypto.randomUUID(), noteId, userId });
   }
@@ -368,7 +372,10 @@ export async function relatedNotes(noteId: string, limit = 5): Promise<Note[]> {
       and(
         eq(schema.notes.status, 'published'),
         sql`${schema.notes.id} <> ${noteId}`,
-        inArray(schema.tags.name, ownTags.map((t) => t.name)),
+        inArray(
+          schema.tags.name,
+          ownTags.map((t) => t.name),
+        ),
       ),
     )
     .groupBy(schema.notes.id)
@@ -464,9 +471,7 @@ export function noteToMarkdown(note: Note): string {
 export async function exportAllMarkdown(): Promise<string> {
   const all = await db.select().from(schema.notes).orderBy(desc(schema.notes.createdAt));
   const tagMap = await tagsForNotes(all.map((r) => r.id));
-  return all
-    .map((row) => noteToMarkdown(toDTO(row, tagMap.get(row.id) ?? [])))
-    .join('\n\n');
+  return all.map((row) => noteToMarkdown(toDTO(row, tagMap.get(row.id) ?? []))).join('\n\n');
 }
 
 /**
@@ -481,13 +486,17 @@ export function parseMarkdownDocument(md: string): {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
   if (!match) return { meta: {}, content: text };
   const meta: Record<string, string | string[]> = {};
-  for (const line of match[1]!.split(/\r?\n/)) {
+  for (const line of (match[1] ?? '').split(/\r?\n/)) {
     const idx = line.indexOf(':');
     if (idx <= 0) continue;
     const key = line.slice(0, idx).trim();
     const raw = line.slice(idx + 1).trim();
     if (key === 'tags' && raw.startsWith('[') && raw.endsWith(']')) {
-      meta[key] = raw.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      meta[key] = raw
+        .slice(1, -1)
+        .split(',')
+        .map((s) => s.trim().replace(/^["']|["']$/g, ''))
+        .filter(Boolean);
     } else {
       meta[key] = raw.replace(/^["']|["']$/g, '');
     }
@@ -502,22 +511,38 @@ export function parseMarkdownDocument(md: string): {
       ...(meta.status === 'published' || meta.status === 'draft' ? { status: meta.status } : {}),
       ...(Array.isArray(meta.tags) ? { tags: meta.tags } : {}),
     } as Partial<CreateNoteInput>,
-    content: match[2]!.trim(),
+    content: (match[2] ?? '').trim(),
   };
 }
 
 /** 从 Markdown 文档批量导入笔记；每篇需有 frontmatter（至少 title），slug 冲突时自动加后缀 */
-export async function importMarkdown(markdown: string): Promise<{ imported: number; skipped: number }> {
+export async function importMarkdown(
+  markdown: string,
+): Promise<{ imported: number; skipped: number }> {
   // 按 frontmatter 分隔符切分文档：以 "---\ntitle:" 开头的新段落为一篇
   const parts = markdown.split(/\n(?=---\s*\r?\ntitle:)/).filter((p) => p.trim());
   let imported = 0;
   let skipped = 0;
   for (const part of parts) {
     const { meta, content } = parseMarkdownDocument(part);
-    if (!meta.title || !content) { skipped++; continue; }
-    let slug = meta.slug || meta.title.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-') || 'note';
+    if (!meta.title || !content) {
+      skipped++;
+      continue;
+    }
+    let slug =
+      meta.slug ||
+      meta.title
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '-') ||
+      'note';
     // slug 唯一性：冲突则加短随机后缀
-    const exists = await db.select({ id: schema.notes.id }).from(schema.notes).where(eq(schema.notes.slug, slug)).limit(1);
+    const exists = await db
+      .select({ id: schema.notes.id })
+      .from(schema.notes)
+      .where(eq(schema.notes.slug, slug))
+      .limit(1);
     if (exists.length) slug = `${slug}-${crypto.randomUUID().slice(0, 6)}`;
     await createNote({
       slug,

@@ -25,9 +25,10 @@ describe('RSS feed', () => {
     // 测试库至少迁移后有公开笔记；若为空则只校验结构不校验条目。
     const notesRes = await app.inject({ method: 'GET', url: '/api/v1/notes' });
     const items = notesRes.json().items as Array<{ slug: string }>;
-    if (items.length > 0) {
+    const first = items[0];
+    if (first) {
       expect(res.body).toContain('<item>');
-      expect(res.body).toContain(`<link>http://localhost:3100/notes/${items[0]!.slug}</link>`);
+      expect(res.body).toContain(`<link>http://localhost:3100/notes/${first.slug}</link>`);
       expect(res.body).toContain('<description><![CDATA[');
     } else {
       expect(res.body).not.toContain('<item>');

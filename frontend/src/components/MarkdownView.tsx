@@ -1,3 +1,13 @@
+import { message } from 'antd';
+import bash from 'highlight.js/lib/languages/bash';
+import css from 'highlight.js/lib/languages/css';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import markdown from 'highlight.js/lib/languages/markdown';
+import sql from 'highlight.js/lib/languages/sql';
+import typescript from 'highlight.js/lib/languages/typescript';
+import xml from 'highlight.js/lib/languages/xml';
+import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 /**
  * 前台 Markdown 渲染组件（成熟开源方案）：
  * react-markdown + remark-gfm + rehype-highlight + rehype-slug。
@@ -6,23 +16,26 @@
  * 不再用 marked + 手写 DOM 操作，避免 Copy 按钮错位/重复的问题。
  */
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeSlug from 'rehype-slug';
-import bash from 'highlight.js/lib/languages/bash';
-import javascript from 'highlight.js/lib/languages/javascript';
-import typescript from 'highlight.js/lib/languages/typescript';
-import json from 'highlight.js/lib/languages/json';
-import markdown from 'highlight.js/lib/languages/markdown';
-import sql from 'highlight.js/lib/languages/sql';
-import css from 'highlight.js/lib/languages/css';
-import xml from 'highlight.js/lib/languages/xml';
-import { message } from 'antd';
-import { useMemo, useState, type ReactNode } from 'react';
+import remarkGfm from 'remark-gfm';
 import { MermaidBlock } from './MermaidBlock';
 
 /** 只注册博客实际会用到的语言，避免把 37 种 common 语言（~950KB）打进 bundle */
-const LANGUAGES = { bash, javascript, js: javascript, typescript, ts: typescript, json, markdown, md: markdown, sql, css, xml, html: xml };
+const LANGUAGES = {
+  bash,
+  javascript,
+  js: javascript,
+  typescript,
+  ts: typescript,
+  json,
+  markdown,
+  md: markdown,
+  sql,
+  css,
+  xml,
+  html: xml,
+};
 
 /** 从 className="hljs language-xxx" 里取语言名 */
 function languageOf(className?: string): string | undefined {
@@ -76,10 +89,14 @@ function CodeBlock({ children, className }: { children: ReactNode; className?: s
           </button>
         </span>
       </div>
-      <pre className={`!m-0 !overflow-x-auto !bg-transparent !p-4 !text-sm ${foldable && !expanded ? 'max-h-[420px] overflow-y-hidden' : ''}`}>
+      <pre
+        className={`!m-0 !overflow-x-auto !bg-transparent !p-4 !text-sm ${foldable && !expanded ? 'max-h-[420px] overflow-y-hidden' : ''}`}
+      >
         <code className={className}>{children}</code>
       </pre>
-      {foldable && !expanded && <div className="h-8 bg-gradient-to-b from-transparent to-[#1f2937]" />}
+      {foldable && !expanded && (
+        <div className="h-8 bg-gradient-to-b from-transparent to-[#1f2937]" />
+      )}
     </div>
   );
 }
@@ -96,7 +113,7 @@ function extractText(node: ReactNode): string {
 
 export function MarkdownView({ content }: { content: string }) {
   // rehype-highlight 插件带配置，需要稳定引用避免每次渲染重建
-  const rehypePlugins = useMemo<any[]>(
+  const rehypePlugins = useMemo<ComponentProps<typeof ReactMarkdown>['rehypePlugins']>(
     () => [[rehypeHighlight, { languages: LANGUAGES, subset: Object.keys(LANGUAGES) }], rehypeSlug],
     [],
   );
@@ -111,7 +128,8 @@ export function MarkdownView({ content }: { content: string }) {
             // react-markdown 的 pre 里包裹的是 code 元素
             const child = Array.isArray(children) ? children[0] : children;
             if (child && typeof child === 'object' && 'props' in child) {
-              const props = (child as { props: { className?: string; children?: ReactNode } }).props;
+              const props = (child as { props: { className?: string; children?: ReactNode } })
+                .props;
               if (languageOf(props.className) === 'mermaid') {
                 return <MermaidBlock chart={extractText(props.children)} />;
               }

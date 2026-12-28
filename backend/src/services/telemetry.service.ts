@@ -118,7 +118,12 @@ export async function getDashboard(query: TelemetryQuery) {
       visitors: sql<number>`count(distinct ${schema.telemetryEvents.sessionId})::int`,
     })
     .from(schema.telemetryEvents)
-    .where(and(gte(schema.telemetryEvents.createdAt, prevFrom), sql`${schema.telemetryEvents.createdAt} < ${prevTo}`));
+    .where(
+      and(
+        gte(schema.telemetryEvents.createdAt, prevFrom),
+        sql`${schema.telemetryEvents.createdAt} < ${prevTo}`,
+      ),
+    );
 
   return {
     summary: {

@@ -39,7 +39,7 @@ class BackendWake {
   private setState(next: WakeState) {
     if (this.state === next) return;
     this.state = next;
-    this.listeners.forEach((fn) => fn());
+    for (const fn of this.listeners) fn();
   }
 
   /** 原生 fetch 探测健康接口，绕过 api 拦截器 */

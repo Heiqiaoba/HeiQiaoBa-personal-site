@@ -34,7 +34,13 @@ describe('admin route guards', () => {
 
   it('keeps public reads open', async () => {
     const app = await buildApp();
-    for (const url of ['/api/v1/notes', '/api/v1/tags', '/feed.xml', '/sitemap.xml', '/robots.txt']) {
+    for (const url of [
+      '/api/v1/notes',
+      '/api/v1/tags',
+      '/feed.xml',
+      '/sitemap.xml',
+      '/robots.txt',
+    ]) {
       const res = await app.inject({ method: 'GET', url });
       expect(res.statusCode, url).toBe(200);
     }

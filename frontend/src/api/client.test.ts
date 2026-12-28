@@ -1,3 +1,4 @@
+import { backendWake } from '@/lib/backendWake';
 /**
  * api/client 单元测试：验证错误归一化、拦截器注入与 ApiError 字段契约。
  * 测试直接从真实 axios 实例取出拦截器回调执行，确保测的是实际注册的行为而非复制的逻辑。
@@ -5,7 +6,6 @@
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, apiClient, setTokenProvider } from './client';
-import { backendWake } from '@/lib/backendWake';
 
 /** 构造一个指定状态码的 axios 错误 */
 function httpError(status: number) {

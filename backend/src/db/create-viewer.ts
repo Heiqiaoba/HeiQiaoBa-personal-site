@@ -29,11 +29,16 @@ async function main() {
   }
 
   const hashed = await hashPassword(password);
-  const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  const existing = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
 
   let userId: string;
-  if (existing.length) {
-    userId = existing[0]!.id;
+  const existingUser = existing[0];
+  if (existingUser) {
+    userId = existingUser.id;
     await db
       .update(users)
       .set({ name, role: 'viewer', banned: false, banReason: null, banExpires: null })
@@ -43,11 +48,12 @@ async function main() {
       .from(accounts)
       .where(eq(accounts.userId, userId))
       .limit(1);
-    if (cred.length) {
+    const existingCred = cred[0];
+    if (existingCred) {
       await db
         .update(accounts)
         .set({ accountId: userId, password: hashed })
-        .where(eq(accounts.id, cred[0]!.id));
+        .where(eq(accounts.id, existingCred.id));
     } else {
       await db.insert(accounts).values({
         id: makeId(),

@@ -5,7 +5,7 @@
  * - 初始失败 → waking，轮询成功 → ok 且触发查询刷新；
  * - 重试耗尽 → failed。
  */
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./queryClient', () => ({
   queryClient: { invalidateQueries: vi.fn() },

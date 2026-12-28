@@ -1,3 +1,4 @@
+import { api } from '@/api/client';
 /**
  * 公共权限工具（前端体验层）：统一的能力判定入口，所有按钮/菜单都通过它控制显隐。
  *
@@ -10,9 +11,8 @@
  * - 纯函数：can(sessionData, 'note:delete')（便于测试/非 React 场景）
  */
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/api/client';
-import { useSession } from './auth-client';
 import type { ReactNode } from 'react';
+import { useSession } from './auth-client';
 
 export type MyPermissions = { role: string; permissions: string[] };
 

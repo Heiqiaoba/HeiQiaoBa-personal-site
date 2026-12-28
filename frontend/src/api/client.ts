@@ -1,3 +1,4 @@
+import { backendWake } from '@/lib/backendWake';
 /**
  * 统一 API 客户端（前端数据访问层的底座）。
  *
@@ -11,7 +12,6 @@
  * 直接复用；业务层只面对泛型 api 方法与 ApiError，不接触 axios 细节。
  */
 import { telemetry } from '@/lib/telemetry';
-import { backendWake } from '@/lib/backendWake';
 import axios, {
   type AxiosError,
   type AxiosInstance,

@@ -17,7 +17,9 @@ export function PortalBadge() {
     >
       <span aria-hidden>🚀</span>
       <span>{t('portal.badge')}</span>
-      <span aria-hidden className="text-[10px] opacity-80">↗</span>
+      <span aria-hidden className="text-[10px] opacity-80">
+        ↗
+      </span>
     </a>
   );
 }

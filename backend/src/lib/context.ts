@@ -12,9 +12,9 @@
  * - getAuth：路由处理器中类型安全地读取已挂载上下文，避免非空断言散落各处。
  */
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { hasPermission } from '../services/rbac.service.js';
 import { auth } from './auth.js';
 import { Errors } from './errors.js';
-import { hasPermission } from '../services/rbac.service.js';
 
 /**
  * 鉴权上下文：路由处理器唯一应消费的用户身份信息。

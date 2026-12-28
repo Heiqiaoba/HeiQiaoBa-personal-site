@@ -1,3 +1,12 @@
+import type { NoteListQuery } from '@/api/contract';
+import type { Note } from '@/api/contract';
+import {
+  exportNotes,
+  useAdminNotes,
+  useDeleteNote,
+  useImportNotes,
+  usePublishNote,
+} from '@/api/notes';
 /**
  * 文章 / 草稿管理：所有筛选、搜索、排序、分页都在后端接口完成。
  * - 文章管理：status 全部（不传）
@@ -6,13 +15,10 @@
  */
 import { useI18n } from '@/i18n';
 import { usePermissions } from '@/lib/permissions';
-import { useAdminNotes, useDeleteNote, useImportNotes, usePublishNote, exportNotes } from '@/api/notes';
-import type { NoteListQuery } from '@/api/contract';
 import { Button, Input, Modal, Popconfirm, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Note } from '@/api/contract';
 
 const { Title, Paragraph } = Typography;
 
@@ -72,11 +78,17 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
 
   const columns: ColumnsType<Note> = [
     {
-      title: t('admin.titleField'), dataIndex: 'title', key: 'title', sorter: true,
+      title: t('admin.titleField'),
+      dataIndex: 'title',
+      key: 'title',
+      sorter: true,
       width: '35%',
     },
     {
-      title: t('admin.status'), dataIndex: 'status', key: 'status', width: 110,
+      title: t('admin.status'),
+      dataIndex: 'status',
+      key: 'status',
+      width: 110,
       render: (s: string, note) => (
         <span className="flex flex-wrap items-center gap-1">
           <Tag color={s === 'published' ? 'green' : 'default'}>
@@ -87,19 +99,31 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
       ),
     },
     {
-      title: t('notes.tags'), dataIndex: 'tags', key: 'tags',
+      title: t('notes.tags'),
+      dataIndex: 'tags',
+      key: 'tags',
       render: (tags: string[]) => tags.slice(0, 3).map((x) => <Tag key={x}>{x}</Tag>),
     },
     {
-      title: t('notes.date'), dataIndex: 'publishedAt', key: 'publishedAt', sorter: true, width: 120,
+      title: t('notes.date'),
+      dataIndex: 'publishedAt',
+      key: 'publishedAt',
+      sorter: true,
+      width: 120,
       render: (v: string | null, note) => (v ?? note.createdAt).slice(0, 10),
     },
     {
-      title: t('notes.updated'), dataIndex: 'updatedAt', key: 'updatedAt', sorter: true, width: 120,
+      title: t('notes.updated'),
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      sorter: true,
+      width: 120,
       render: (v: string) => v.slice(0, 10),
     },
     {
-      title: '', key: 'actions', width: 130,
+      title: '',
+      key: 'actions',
+      width: 130,
       render: (_, note) => (
         <span className="flex gap-1">
           {note.status === 'draft' && has('note:publish') && (
@@ -111,20 +135,28 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
                 })
               }
             >
-              <Button type="link" size="small" className="!px-1">{t('admin.publish')}</Button>
+              <Button type="link" size="small" className="!px-1">
+                {t('admin.publish')}
+              </Button>
             </Popconfirm>
           )}
           {has('note:update') && (
             <Link to={`/write/${note.id}`}>
-              <Button type="link" size="small" className="!px-1">{t('admin.edit')}</Button>
+              <Button type="link" size="small" className="!px-1">
+                {t('admin.edit')}
+              </Button>
             </Link>
           )}
           {has('note:delete') && (
             <Popconfirm
               title={t('admin.deleteConfirm')}
-              onConfirm={() => del.mutate(note.id, { onSuccess: () => message.success(t('admin.saved')) })}
+              onConfirm={() =>
+                del.mutate(note.id, { onSuccess: () => message.success(t('admin.saved')) })
+              }
             >
-              <Button type="link" size="small" danger className="!px-1">{t('admin.delete')}</Button>
+              <Button type="link" size="small" danger className="!px-1">
+                {t('admin.delete')}
+              </Button>
             </Popconfirm>
           )}
         </span>
@@ -157,16 +189,26 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
                 });
               }}
             >
-              <Button danger size="small">{t('admin.delete')} ({selected.length})</Button>
+              <Button danger size="small">
+                {t('admin.delete')} ({selected.length})
+              </Button>
             </Popconfirm>
           )}
           {has('note:create') && (
             <Button onClick={() => setImportOpen(true)}>{t('notes.import')}</Button>
           )}
           {has('note:read') && (
-            <Button onClick={() => void exportNotes().catch(() => message.error(t('notes.exportFailed')))}>{t('notes.export')}</Button>
+            <Button
+              onClick={() => void exportNotes().catch(() => message.error(t('notes.exportFailed')))}
+            >
+              {t('notes.export')}
+            </Button>
           )}
-          {has('note:create') && <Link to="/write/new"><Button type="primary">{t('admin.new')}</Button></Link>}
+          {has('note:create') && (
+            <Link to="/write/new">
+              <Button type="primary">{t('admin.new')}</Button>
+            </Link>
+          )}
         </span>
       </div>
 
@@ -186,7 +228,10 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
             showSizeChanger: true,
             pageSizeOptions: [5, 10, 20, 50],
             showTotal: (total) => `${total} ${t('desk.stats').split(' · ')[0]}`,
-            onChange: (p, ps) => { setPage(p); setPageSize(ps); },
+            onChange: (p, ps) => {
+              setPage(p);
+              setPageSize(ps);
+            },
           }}
         />
       </div>
@@ -198,7 +243,9 @@ export function AdminNotes({ mode = 'all' }: { mode?: 'all' | 'drafts' }) {
         onOk={() => {
           importNotes.mutate(importText, {
             onSuccess: (res) => {
-              message.success(`${t('notes.imported')} ${res.imported} · ${t('notes.skipped')} ${res.skipped}`);
+              message.success(
+                `${t('notes.imported')} ${res.imported} · ${t('notes.skipped')} ${res.skipped}`,
+              );
               setImportOpen(false);
               setImportText('');
             },

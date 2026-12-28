@@ -6,9 +6,14 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import * as noteService from '../services/note.service.js';
 
 function escapeXml(s: string): string {
-  return s.replace(/[<>&"']/g, (c) =>
-    ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!,
-  );
+  const entities: Record<string, string> = {
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    '"': '&quot;',
+    "'": '&apos;',
+  };
+  return s.replace(/[<>&"']/g, (c) => entities[c] ?? c);
 }
 
 export async function feedRoutes(app: FastifyInstance) {

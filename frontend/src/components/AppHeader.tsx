@@ -1,3 +1,4 @@
+import { PortalBadge } from '@/components/PortalBadge';
 /**
  * 全局应用头部：站名、语言切换与会话操作区。
  * 桌面端（sm+）显示水平导航；移动端显示汉堡菜单，点击展开抽屉式导航。
@@ -5,7 +6,6 @@
  */
 import { useI18n } from '@/i18n';
 import { signOutAndClear, useSession } from '@/lib/auth-client';
-import { PortalBadge } from '@/components/PortalBadge';
 import { usePermissions } from '@/lib/permissions';
 import { useTheme } from '@/theme';
 import { LogoutOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons';
@@ -28,7 +28,15 @@ const NAV_ITEMS = [
 export function AppHeader() {
   const { data: session } = useSession();
   const { hasAny, data: perms } = usePermissions();
-  const canEnterDesk = hasAny('note:read', 'note:create', 'image:read', 'analytics:read', 'user:read', 'role:read', 'permission:read');
+  const canEnterDesk = hasAny(
+    'note:read',
+    'note:create',
+    'image:read',
+    'analytics:read',
+    'user:read',
+    'role:read',
+    'permission:read',
+  );
   // 只读体验账号看不到账户设置入口（且不改密码，后端 app.ts 同样拦截）
   const isViewer = perms?.role === 'viewer';
   const { mode, toggle } = useTheme();
@@ -56,13 +64,18 @@ export function AppHeader() {
         <PortalBadge />
         {/* 站名不可收缩且不换行：窄屏上右侧按钮多，否则中文会被挤成竖排 */}
         <Link to="/" className="flex shrink-0 items-center gap-2">
-          <Title level={4} className="!m-0 whitespace-nowrap !text-base !font-semibold !tracking-tight sm:!text-[1.5rem]">
+          <Title
+            level={4}
+            className="!m-0 whitespace-nowrap !text-base !font-semibold !tracking-tight sm:!text-[1.5rem]"
+          >
             {t('site.name')}
           </Title>
         </Link>
         <nav className="hidden items-center gap-1 sm:flex">
           {NAV_ITEMS.map((item) => (
-            <Link key={item.to} to={item.to} className={navLinkClass(item.to)}>{t(item.key)}</Link>
+            <Link key={item.to} to={item.to} className={navLinkClass(item.to)}>
+              {t(item.key)}
+            </Link>
           ))}
         </nav>
       </div>
@@ -93,12 +106,16 @@ export function AppHeader() {
           <>
             {canEnterDesk && (
               <Link to="/write" className="hidden sm:inline-flex">
-                <Button type="link" size="small">{t('nav.write')}</Button>
+                <Button type="link" size="small">
+                  {t('nav.write')}
+                </Button>
               </Link>
             )}
             {!isViewer && (
               <Link to="/account" className="hidden sm:inline-flex">
-                <Button type="link" size="small">{t('nav.account')}</Button>
+                <Button type="link" size="small">
+                  {t('nav.account')}
+                </Button>
               </Link>
             )}
             <Text type="secondary" className="!hidden sm:!inline">
@@ -134,21 +151,31 @@ export function AppHeader() {
       >
         <nav className="flex flex-col gap-1">
           {NAV_ITEMS.map((item) => (
-            <Link key={item.to} to={item.to} onClick={closeMenu}
-              className={`rounded-lg px-3 py-2.5 text-base no-underline hover:bg-black/5 ${pathname === item.to ? 'bg-[color:var(--brand-soft)] text-[color:var(--brand)]' : 'text-gray-700 dark:!text-gray-200'}`}>
+            <Link
+              key={item.to}
+              to={item.to}
+              onClick={closeMenu}
+              className={`rounded-lg px-3 py-2.5 text-base no-underline hover:bg-black/5 ${pathname === item.to ? 'bg-[color:var(--brand-soft)] text-[color:var(--brand)]' : 'text-gray-700 dark:!text-gray-200'}`}
+            >
               {t(item.key)}
             </Link>
           ))}
           {canEnterDesk && (
-            <Link to="/write" onClick={closeMenu}
-              className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200">
+            <Link
+              to="/write"
+              onClick={closeMenu}
+              className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200"
+            >
               {t('nav.write')}
             </Link>
           )}
           {/* 窄屏 header 隐藏的快捷操作放到抽屉里 */}
           <div className="my-4 border-t border-gray-100 dark:!border-gray-700" />
-          <Link to="/search" onClick={closeMenu}
-            className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200">
+          <Link
+            to="/search"
+            onClick={closeMenu}
+            className="rounded-lg px-3 py-2.5 text-base no-underline text-gray-700 hover:bg-black/5 dark:!text-gray-200"
+          >
             🔍 {t('search.title')}
           </Link>
           <div className="flex gap-2 px-3 py-2">

@@ -4,11 +4,16 @@
  * 公开接口只返回 published；写入接口全部挂 requireAdmin 守卫（唯一安全边界）。
  */
 import type { FastifyInstance } from 'fastify';
-import { createNoteSchema, likeRequestSchema, noteListQuerySchema, updateNoteSchema } from '../contract.js';
+import { z } from 'zod';
+import {
+  createNoteSchema,
+  likeRequestSchema,
+  noteListQuerySchema,
+  updateNoteSchema,
+} from '../contract.js';
 import { optionalAuth, requirePermission } from '../lib/context.js';
 import { parseBody, parseParams, parseQuery } from '../middleware/validation.js';
 import * as noteService from '../services/note.service.js';
-import { z } from 'zod';
 
 const idParam = z.object({ id: z.string().min(1) });
 const slugParam = z.object({ slug: z.string().min(1) });
@@ -40,15 +45,11 @@ export async function noteRoutes(app: FastifyInstance) {
   app.get('/tags', async () => noteService.listTags());
 
   // ---- 点赞（公开，访客无需登录；visitorId 本地生成）----
-  app.post(
-    '/notes/:id/like',
-    { ...likeRateLimit, onRequest: [optionalAuth] },
-    async (req) => {
-      const { id } = parseParams(idParam, req);
-      const { visitorId } = parseBody(likeRequestSchema, req);
-      return noteService.toggleLike(id, visitorId);
-    },
-  );
+  app.post('/notes/:id/like', { ...likeRateLimit, onRequest: [optionalAuth] }, async (req) => {
+    const { id } = parseParams(idParam, req);
+    const { visitorId } = parseBody(likeRequestSchema, req);
+    return noteService.toggleLike(id, visitorId);
+  });
 
   // 查询当前访客对某笔记的点赞状态（供详情页按钮展示）
   app.get('/notes/:id/like', { onRequest: [optionalAuth] }, async (req) => {
@@ -69,12 +70,16 @@ export async function noteRoutes(app: FastifyInstance) {
     return noteService.getNoteById(id);
   });
 
-  app.post('/admin/notes', { onRequest: [requirePermission('note:create')] }, async (req, reply) => {
-    const input = parseBody(createNoteSchema, req);
-    const note = await noteService.createNote(input);
-    reply.code(201);
-    return note;
-  });
+  app.post(
+    '/admin/notes',
+    { onRequest: [requirePermission('note:create')] },
+    async (req, reply) => {
+      const input = parseBody(createNoteSchema, req);
+      const note = await noteService.createNote(input);
+      reply.code(201);
+      return note;
+    },
+  );
 
   app.patch('/admin/notes/:id', { onRequest: [requirePermission('note:update')] }, async (req) => {
     const { id } = parseParams(idParam, req);
@@ -83,32 +88,52 @@ export async function noteRoutes(app: FastifyInstance) {
   });
 
   // ---- 导入 / 导出（管理端）----
-  app.get('/admin/notes/export.md', { onRequest: [requirePermission('note:read')] }, async (_req, reply) => {
-    const md = await noteService.exportAllMarkdown();
-    reply.header('content-disposition', 'attachment; filename="notes-export.md"');
-    reply.type('text/markdown; charset=utf-8');
-    return md;
-  });
+  app.get(
+    '/admin/notes/export.md',
+    { onRequest: [requirePermission('note:read')] },
+    async (_req, reply) => {
+      const md = await noteService.exportAllMarkdown();
+      reply.header('content-disposition', 'attachment; filename="notes-export.md"');
+      reply.type('text/markdown; charset=utf-8');
+      return md;
+    },
+  );
 
-  app.post('/admin/notes/import', { onRequest: [requirePermission('note:create')] }, async (req) => {
-    const { markdown } = parseBody(importBody, req);
-    return noteService.importMarkdown(markdown);
-  });
+  app.post(
+    '/admin/notes/import',
+    { onRequest: [requirePermission('note:create')] },
+    async (req) => {
+      const { markdown } = parseBody(importBody, req);
+      return noteService.importMarkdown(markdown);
+    },
+  );
 
   // 版本历史（管理端）
   const versionIdParam = z.object({ id: z.string().min(1), versionId: z.string().min(1) });
-  app.get('/admin/notes/:id/versions', { onRequest: [requirePermission('note:read')] }, async (req) => {
-    const { id } = parseParams(idParam, req);
-    return noteService.listVersions(id);
-  });
-  app.post('/admin/notes/:id/versions/:versionId/restore', { onRequest: [requirePermission('note:update')] }, async (req) => {
-    const { id, versionId } = parseParams(versionIdParam, req);
-    return noteService.restoreVersion(id, versionId);
-  });
+  app.get(
+    '/admin/notes/:id/versions',
+    { onRequest: [requirePermission('note:read')] },
+    async (req) => {
+      const { id } = parseParams(idParam, req);
+      return noteService.listVersions(id);
+    },
+  );
+  app.post(
+    '/admin/notes/:id/versions/:versionId/restore',
+    { onRequest: [requirePermission('note:update')] },
+    async (req) => {
+      const { id, versionId } = parseParams(versionIdParam, req);
+      return noteService.restoreVersion(id, versionId);
+    },
+  );
 
-  app.delete('/admin/notes/:id', { onRequest: [requirePermission('note:delete')] }, async (req, reply) => {
-    const { id } = parseParams(idParam, req);
-    await noteService.deleteNote(id);
-    reply.code(204).send();
-  });
+  app.delete(
+    '/admin/notes/:id',
+    { onRequest: [requirePermission('note:delete')] },
+    async (req, reply) => {
+      const { id } = parseParams(idParam, req);
+      await noteService.deleteNote(id);
+      reply.code(204).send();
+    },
+  );
 }

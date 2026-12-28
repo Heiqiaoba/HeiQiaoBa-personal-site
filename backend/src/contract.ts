@@ -90,7 +90,11 @@ export type LikeResponse = z.infer<typeof likeResponseSchema>;
 
 /** 新建笔记输入 */
 export const createNoteSchema = z.object({
-  slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/, 'slug 只能包含小写字母、数字和连字符'),
+  slug: z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9-]+$/, 'slug 只能包含小写字母、数字和连字符'),
   title: z.string().min(1).max(200),
   summary: z.string().max(500).default(''),
   coverImage: z.string().max(500).default(''),
@@ -108,7 +112,12 @@ export type CreateNoteInput = z.infer<typeof createNoteSchema>;
  * 导致只传 status 的 PATCH 把 tags 重置为 []。
  */
 export const updateNoteSchema = z.object({
-  slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/).optional(),
+  slug: z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
   title: z.string().min(1).max(200).optional(),
   summary: z.string().max(500).optional(),
   coverImage: z.string().max(500).optional(),

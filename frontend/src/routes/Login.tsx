@@ -1,3 +1,4 @@
+import { api } from '@/api/client';
 /**
  * 登录页（公开路由）。
  * 公开注册已关闭：使用 lib/auth-client 的 signIn 完成邮件密码认证；
@@ -6,7 +7,6 @@
  * 若后端配置了公开只读体验账号（DEMO_EMAIL/DEMO_PASSWORD），在卡片上展示并提供一键填入。
  */
 import { useI18n } from '@/i18n';
-import { api } from '@/api/client';
 import { signIn } from '@/lib/auth-client';
 import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { useEffect, useState } from 'react';
@@ -72,7 +72,13 @@ export function Login() {
               <div>
                 <div>{t('login.demo.desc')}</div>
                 <div className="mt-1">
-                  <Text code copyable>{demo.email}</Text> / <Text code copyable>{demo.password}</Text>
+                  <Text code copyable>
+                    {demo.email}
+                  </Text>{' '}
+                  /{' '}
+                  <Text code copyable>
+                    {demo.password}
+                  </Text>
                 </div>
                 <Button type="link" size="small" className="!px-0" onClick={fillDemo}>
                   {t('login.demo.fill')}
@@ -95,7 +101,10 @@ export function Login() {
             name="password"
             rules={[{ required: true, min: 8, message: t('login.passwordRule') }]}
           >
-            <Input.Password placeholder={t('login.passwordPlaceholder')} autoComplete="current-password" />
+            <Input.Password
+              placeholder={t('login.passwordPlaceholder')}
+              autoComplete="current-password"
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={loading}>
             {t('login.submit')}

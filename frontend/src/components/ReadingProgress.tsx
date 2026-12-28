@@ -16,7 +16,9 @@ export function ReadingProgress() {
     return () => window.removeEventListener('scroll', update);
   }, []);
   return (
-    <div className="fixed left-0 top-0 z-50 h-[3px] bg-[color:var(--brand)] transition-[width] duration-150"
-      style={{ width: `${progress}%` }} />
+    <div
+      className="fixed left-0 top-0 z-50 h-[3px] bg-[color:var(--brand)] transition-[width] duration-150"
+      style={{ width: `${progress}%` }}
+    />
   );
 }

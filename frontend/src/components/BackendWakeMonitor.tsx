@@ -1,3 +1,4 @@
+import { useI18n } from '@/i18n';
 /**
  * 后端唤醒提示（无页面 UI，只负责通知）：
  * - 订阅全局 backendWake 状态；
@@ -7,16 +8,19 @@
  *
  * 挂载在 main.tsx 的 Provider 树中，全局只运行一次。
  */
-import { backendWake, type WakeState } from '@/lib/backendWake';
-import { useI18n } from '@/i18n';
-import { notification } from 'antd';
+import { type WakeState, backendWake } from '@/lib/backendWake';
 import { LoadingOutlined } from '@ant-design/icons';
+import { notification } from 'antd';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 const KEY = 'backend-wake';
 
 export function BackendWakeMonitor() {
-  const state = useSyncExternalStore(backendWake.subscribe, backendWake.getState, backendWake.getState);
+  const state = useSyncExternalStore(
+    backendWake.subscribe,
+    backendWake.getState,
+    backendWake.getState,
+  );
   const [api, holder] = notification.useNotification();
   const { t } = useI18n();
   /** 是否经历过唤醒（决定恢复时是否提示，避免后端本来就正常时打扰用户） */

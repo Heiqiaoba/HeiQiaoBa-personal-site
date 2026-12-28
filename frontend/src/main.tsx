@@ -11,9 +11,9 @@
  * 此外 Root 调用 useTelemetryErrors 注册全局错误采集，与 ErrorBoundary 形成互补。
  */
 import { LangProvider } from '@/i18n';
-import { ThemeProvider } from '@/theme';
 import { queryClient } from '@/lib/queryClient';
 import { useTelemetryErrors } from '@/lib/useTelemetryErrors';
+import { ThemeProvider } from '@/theme';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

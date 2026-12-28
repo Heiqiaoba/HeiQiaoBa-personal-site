@@ -15,7 +15,9 @@ function migrateLegacy(): FavData {
   try {
     const raw = localStorage.getItem(LEGACY_KEY);
     const slugs: string[] = raw ? JSON.parse(raw) : [];
-    return slugs.length ? { groups: [{ name: DEFAULT_GROUP, slugs }] } : { groups: [{ name: DEFAULT_GROUP, slugs: [] }] };
+    return slugs.length
+      ? { groups: [{ name: DEFAULT_GROUP, slugs }] }
+      : { groups: [{ name: DEFAULT_GROUP, slugs: [] }] };
   } catch {
     return { groups: [{ name: DEFAULT_GROUP, slugs: [] }] };
   }
@@ -28,22 +30,28 @@ function read(): FavData {
       const parsed = JSON.parse(raw) as FavData;
       if (Array.isArray(parsed.groups) && parsed.groups.length) return parsed;
     }
-  } catch { /* 忽略损坏数据 */ }
+  } catch {
+    /* 忽略损坏数据 */
+  }
   const migrated = migrateLegacy();
   write(migrated);
   return migrated;
 }
 
 function write(data: FavData) {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* 隐私模式忽略 */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+  } catch {
+    /* 隐私模式忽略 */
+  }
 }
 
-let listeners = new Set<() => void>();
+const listeners = new Set<() => void>();
 let snapshot: FavData | null = null;
 
 function emit() {
   snapshot = null;
-  listeners.forEach((fn) => fn());
+  for (const fn of listeners) fn();
 }
 
 /** 不可变更新：替换分组数据后广播 */
@@ -60,7 +68,9 @@ function ensureGroup(data: FavData, group: string): FavGroup {
 export const favorites = {
   subscribe(fn: () => void) {
     listeners.add(fn);
-    return () => { listeners.delete(fn); };
+    return () => {
+      listeners.delete(fn);
+    };
   },
   getSnapshot(): FavData {
     if (snapshot === null) snapshot = read();
@@ -74,7 +84,9 @@ export const favorites = {
   add(slug: string, group: string = DEFAULT_GROUP) {
     update((data) => {
       if (favorites.allSlugs(data).includes(slug)) return data;
-      const groups = data.groups.map((g) => g.name === group ? { ...g, slugs: [...g.slugs, slug] } : g);
+      const groups = data.groups.map((g) =>
+        g.name === group ? { ...g, slugs: [...g.slugs, slug] } : g,
+      );
       // 分组不存在则追加
       return groups.some((g) => g.name === group)
         ? { groups }
@@ -97,7 +109,11 @@ export const favorites = {
   },
   /** 新建分组（重名静默忽略） */
   createGroup(name: string) {
-    update((data) => data.groups.some((g) => g.name === name) ? data : { groups: [...data.groups, { name, slugs: [] }] });
+    update((data) =>
+      data.groups.some((g) => g.name === name)
+        ? data
+        : { groups: [...data.groups, { name, slugs: [] }] },
+    );
   },
   /** 删除分组（组内收藏回到默认分组，不丢数据） */
   deleteGroup(name: string) {
@@ -105,8 +121,14 @@ export const favorites = {
     update((data) => {
       const group = data.groups.find((g) => g.name === name);
       const others = data.groups.filter((g) => g.name !== name && g.name !== DEFAULT_GROUP);
-      const defaultGroup = ensureGroup({ groups: data.groups.filter((g) => g.name !== name) }, DEFAULT_GROUP);
-      const merged = { name: DEFAULT_GROUP, slugs: Array.from(new Set([...defaultGroup.slugs, ...(group?.slugs ?? [])])) };
+      const defaultGroup = ensureGroup(
+        { groups: data.groups.filter((g) => g.name !== name) },
+        DEFAULT_GROUP,
+      );
+      const merged = {
+        name: DEFAULT_GROUP,
+        slugs: Array.from(new Set([...defaultGroup.slugs, ...(group?.slugs ?? [])])),
+      };
       return { groups: [merged, ...others] };
     });
   },
@@ -114,10 +136,13 @@ export const favorites = {
   moveTo(slug: string, from: string, to: string) {
     if (from === to) return;
     update((data) => {
-      let groups = data.groups.map((g) => g.name === from ? { ...g, slugs: g.slugs.filter((s) => s !== slug) } : g);
-      groups = groups.map((g) => g.name === to ? { ...g, slugs: [...g.slugs, slug] } : g);
-      if (!groups.some((g) => g.name === to)) groups.push({ name: to, slugs: [slug] });
-      return { groups };
+      const groups = data.groups.map((g) =>
+        g.name === from ? { ...g, slugs: g.slugs.filter((s) => s !== slug) } : g,
+      );
+      const moved = groups.map((g) => (g.name === to ? { ...g, slugs: [...g.slugs, slug] } : g));
+      return {
+        groups: moved.some((g) => g.name === to) ? moved : [...moved, { name: to, slugs: [slug] }],
+      };
     });
   },
   /** 导出收藏为 JSON 字符串（备份/迁移用） */
@@ -134,10 +159,15 @@ export const favorites = {
         for (const g of parsed.groups) {
           if (!g.name || !Array.isArray(g.slugs)) continue;
           const set = merged.get(g.name) ?? new Set<string>();
-          g.slugs.forEach((s) => set.add(s));
+          for (const s of g.slugs) set.add(s);
           merged.set(g.name, set);
         }
-        return { groups: Array.from(merged.entries()).map(([name, slugs]) => ({ name, slugs: Array.from(slugs) })) };
+        return {
+          groups: Array.from(merged.entries()).map(([name, slugs]) => ({
+            name,
+            slugs: Array.from(slugs),
+          })),
+        };
       });
       return true;
     } catch {

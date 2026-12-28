@@ -41,7 +41,8 @@ describe('note markdown round-trip', () => {
   });
 
   it('handles BOM and CRLF frontmatter', () => {
-    const md = '\uFEFF---\r\ntitle: CRLF 标题\r\nstatus: draft\r\ntags: [a, "b c"]\r\n---\r\n\r\n正文\r\n';
+    const md =
+      '\uFEFF---\r\ntitle: CRLF 标题\r\nstatus: draft\r\ntags: [a, "b c"]\r\n---\r\n\r\n正文\r\n';
     const { meta, content } = parseMarkdownDocument(md);
     expect(meta.title).toBe('CRLF 标题');
     expect(meta.status).toBe('draft');

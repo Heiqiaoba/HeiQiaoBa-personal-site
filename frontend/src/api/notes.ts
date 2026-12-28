@@ -3,8 +3,8 @@
  * 基于统一 api 客户端；本项目的 API 契约定义在 src/api/contract.ts。
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateNoteInput, Note, NoteListQuery, UpdateNoteInput } from './contract';
 import { api } from './client';
+import type { CreateNoteInput, Note, NoteListQuery, UpdateNoteInput } from './contract';
 
 type NoteList = { items: Note[]; total: number; page: number; pageSize: number };
 type LikeResponse = { liked: boolean; likeCount: number };
@@ -87,7 +87,7 @@ export function useLikeStatus(noteId: string | undefined) {
   return useQuery({
     queryKey: ['like', noteId],
     queryFn: () =>
-      api.get<{ liked: boolean }>('/notes/' + noteId + '/like', {
+      api.get<{ liked: boolean }>(`/notes/${noteId}/like`, {
         params: { visitorId: getVisitorId() },
       }),
     enabled: !!noteId,
@@ -129,7 +129,11 @@ export function useAdminNotes(query: Partial<NoteListQuery> = {}) {
   return useQuery({ queryKey: ['admin', 'notes', query], queryFn: () => fetchAdminNotes(query) });
 }
 export function useAdminNote(id: string) {
-  return useQuery({ queryKey: ['admin', 'note', id], queryFn: () => fetchAdminNote(id), enabled: !!id });
+  return useQuery({
+    queryKey: ['admin', 'note', id],
+    queryFn: () => fetchAdminNote(id),
+    enabled: !!id,
+  });
 }
 export function useCreateNote() {
   const qc = useQueryClient();
@@ -189,7 +193,8 @@ export function useNoteVersions(noteId: string | undefined) {
 export function useRestoreVersion(noteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (versionId: string) => api.post<Note>(`/admin/notes/${noteId}/versions/${versionId}/restore`),
+    mutationFn: (versionId: string) =>
+      api.post<Note>(`/admin/notes/${noteId}/versions/${versionId}/restore`),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['note-versions', noteId] });
       void qc.invalidateQueries({ queryKey: ['admin', 'note', noteId] });
@@ -202,7 +207,8 @@ export function useRestoreVersion(noteId: string) {
 export function useImportNotes() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (markdown: string) => api.post<{ imported: number; skipped: number }>('/admin/notes/import', { markdown }),
+    mutationFn: (markdown: string) =>
+      api.post<{ imported: number; skipped: number }>('/admin/notes/import', { markdown }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'notes'] });
       void qc.invalidateQueries({ queryKey: ['tags'] });

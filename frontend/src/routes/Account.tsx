@@ -51,7 +51,9 @@ export function Account() {
 
   return (
     <div className="mx-auto max-w-[720px] px-6 mobile-pad py-10">
-      <Title level={2} className="!mb-6">{t('settings.title')}</Title>
+      <Title level={2} className="!mb-6">
+        {t('settings.title')}
+      </Title>
 
       <Card className="!mb-6">
         <Descriptions column={1} size="small">
@@ -71,7 +73,11 @@ export function Account() {
           <>
             <Paragraph type="secondary">{t('account.passwordDesc')}</Paragraph>
             <Form layout="vertical" onFinish={onSubmit} requiredMark={false}>
-              <Form.Item label={t('settings.current')} name="currentPassword" rules={[{ required: true }]}>
+              <Form.Item
+                label={t('settings.current')}
+                name="currentPassword"
+                rules={[{ required: true }]}
+              >
                 <Input.Password autoComplete="current-password" />
               </Form.Item>
               <Form.Item

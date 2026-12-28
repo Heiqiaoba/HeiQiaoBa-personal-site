@@ -24,16 +24,36 @@ export const ALL_PERMISSIONS = [
   { code: 'image:read', name: '查看图片库', description: '查看已上传图片', group: 'image' },
   { code: 'image:upload', name: '上传图片', description: '上传图片', group: 'image' },
   { code: 'image:delete', name: '删除图片', description: '删除图片', group: 'image' },
-  { code: 'analytics:read', name: '查看埋点看板', description: '查看站点访问统计', group: 'system' },
+  {
+    code: 'analytics:read',
+    name: '查看埋点看板',
+    description: '查看站点访问统计',
+    group: 'system',
+  },
   { code: 'user:read', name: '查看用户', description: '查看用户列表', group: 'system' },
   { code: 'user:role', name: '分配角色', description: '修改用户角色', group: 'system' },
   { code: 'user:ban', name: '封禁用户', description: '封禁/解封用户', group: 'system' },
   { code: 'user:delete', name: '删除用户', description: '删除用户及其会话数据', group: 'system' },
   { code: 'role:read', name: '查看角色', description: '查看角色列表', group: 'system' },
-  { code: 'role:manage', name: '管理角色', description: '新建/编辑/删除角色及分配权限', group: 'system' },
+  {
+    code: 'role:manage',
+    name: '管理角色',
+    description: '新建/编辑/删除角色及分配权限',
+    group: 'system',
+  },
   { code: 'permission:read', name: '查看权限', description: '查看权限列表', group: 'system' },
-  { code: 'permission:manage', name: '管理权限', description: '新增/编辑/删除权限点', group: 'system' },
-  { code: 'audit:read', name: '查看操作日志', description: '查看管理员敏感操作记录', group: 'system' },
+  {
+    code: 'permission:manage',
+    name: '管理权限',
+    description: '新增/编辑/删除权限点',
+    group: 'system',
+  },
+  {
+    code: 'audit:read',
+    name: '查看操作日志',
+    description: '查看管理员敏感操作记录',
+    group: 'system',
+  },
 ] as const;
 
 /**
@@ -67,17 +87,35 @@ export async function seedRbac() {
   // 3. 内置角色（返回非 null 表示本次新建）
   const [admin] = await db
     .insert(schema.roles)
-    .values({ id: crypto.randomUUID(), code: 'admin', name: '管理员', description: '拥有全部权限', system: 1 })
+    .values({
+      id: crypto.randomUUID(),
+      code: 'admin',
+      name: '管理员',
+      description: '拥有全部权限',
+      system: 1,
+    })
     .onConflictDoNothing({ target: schema.roles.code })
     .returning();
   const [guest] = await db
     .insert(schema.roles)
-    .values({ id: crypto.randomUUID(), code: 'guest', name: '访客', description: '仅可阅读，无任何管理权限', system: 1 })
+    .values({
+      id: crypto.randomUUID(),
+      code: 'guest',
+      name: '访客',
+      description: '仅可阅读，无任何管理权限',
+      system: 1,
+    })
     .onConflictDoNothing({ target: schema.roles.code })
     .returning();
   const [viewer] = await db
     .insert(schema.roles)
-    .values({ id: crypto.randomUUID(), code: 'viewer', name: '只读访客', description: '可浏览写作台各页面，但不能做任何增删改', system: 1 })
+    .values({
+      id: crypto.randomUUID(),
+      code: 'viewer',
+      name: '只读访客',
+      description: '可浏览写作台各页面，但不能做任何增删改',
+      system: 1,
+    })
     .onConflictDoNothing({ target: schema.roles.code })
     .returning();
 
@@ -137,7 +175,11 @@ export async function countActiveAdmins(excludeUserId?: string): Promise<number>
  */
 export async function hasPermission(userId: string | undefined, code: string): Promise<boolean> {
   if (!userId) return false;
-  const [user] = await db.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+  const [user] = await db
+    .select({ role: schema.users.role })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
   if (!user?.role) return false;
   if (user.role === 'admin') return true; // 内置管理员恒有全部权限
 
@@ -152,8 +194,14 @@ export async function hasPermission(userId: string | undefined, code: string): P
 }
 
 /** 取用户的角色 code 与其权限 code 列表（登录时前端也可用） */
-export async function permissionsForUser(userId: string): Promise<{ role: string; permissions: string[] }> {
-  const [user] = await db.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+export async function permissionsForUser(
+  userId: string,
+): Promise<{ role: string; permissions: string[] }> {
+  const [user] = await db
+    .select({ role: schema.users.role })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
   const role = user?.role ?? 'guest';
   if (role === 'admin') {
     const all = await db.select({ code: schema.permissions.code }).from(schema.permissions);
