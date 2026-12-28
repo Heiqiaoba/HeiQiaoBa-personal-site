@@ -16,7 +16,13 @@ export type AgentToolInfo = {
 };
 
 export type AgentChatRequest =
-  | { kind: 'message'; message: string; sessionId?: string }
+  | {
+      kind: 'message';
+      message: string;
+      sessionId?: string;
+      /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    }
   | { kind: 'confirm'; sessionId: string; confirmToken: string; approved: boolean };
 
 export type AgentEvent =

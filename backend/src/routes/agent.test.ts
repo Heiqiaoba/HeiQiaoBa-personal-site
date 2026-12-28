@@ -137,6 +137,28 @@ describe('Agent chat route', () => {
     expect(reuse.statusCode).toBe(400);
   });
 
+  it('携带历史上下文时后端重启后仍能续聊并理解追问', async () => {
+    sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
+    const sessionId = '11111111-2222-4333-8444-555555555555';
+    const res = await send({
+      kind: 'message',
+      message: '继续',
+      sessionId,
+      history: [
+        { role: 'user', content: '查询标签' },
+        {
+          role: 'assistant',
+          content: '[tool:list_tags] ok [{"name":"技术","count":6}]',
+        },
+        { role: 'assistant', content: '已执行 list_tags，共 6 个标签。' },
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const events = parseSse(res.body);
+    expect(events[0]?.data.sessionId).toBe(sessionId);
+    expect(events.find((e) => e.event === 'tool_start')?.data.name).toBe('list_tags');
+  });
+
   it('参数校验与请求体验证生效', async () => {
     sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
     const badBody = await send({ kind: 'unknown', message: 'hi' });

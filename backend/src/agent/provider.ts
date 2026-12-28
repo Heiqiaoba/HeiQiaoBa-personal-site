@@ -71,7 +71,10 @@ async function runOpenAiStep(input: {
   signal?: AbortSignal;
 }): Promise<ModelStepResult> {
   const messages: Record<string, unknown>[] = [{ role: 'system', content: SYSTEM_PROMPT }];
-  for (const msg of input.history.slice(-8)) {
+  // session.history 已包含本轮 user 消息和 `[tool:...]` 观察摘要；
+  // 过滤掉观察摘要避免与标准 tool 消息重复，也不重复追加当前 user 消息。
+  const history = input.history.filter((m) => !m.content.startsWith('[tool:')).slice(-20);
+  for (const msg of history) {
     messages.push({ role: msg.role, content: msg.content });
   }
   if (input.observations.length > 0) {
@@ -87,7 +90,10 @@ async function runOpenAiStep(input: {
     for (const o of input.observations) {
       messages.push({ role: 'tool', tool_call_id: o.toolCallId, content: o.result });
     }
-  } else {
+  } else if (
+    input.userMessage &&
+    !(history.at(-1)?.role === 'user' && history.at(-1)?.content === input.userMessage)
+  ) {
     messages.push({ role: 'user', content: input.userMessage });
   }
 
@@ -177,6 +183,7 @@ function makeCall(name: string, args: Record<string, unknown>, id?: string): Too
 
 function runMockStep(input: {
   userMessage: string;
+  history: HistoryMessage[];
   observations: ToolObservation[];
   tools: ModelToolDef[];
 }): ModelStepResult {
@@ -251,6 +258,21 @@ function runMockStep(input: {
     };
   }
 
+  // 基于历史的最近一次工具调用：让「继续 / 再查一次」这类追问有上下文
+  const lastToolName = [...input.history]
+    .reverse()
+    .map((m) => m.content.match(/^\[tool:([a-z_]+)\]/)?.[1])
+    .find(Boolean);
+  if (lastToolName && /继续|再(查|来|试|说)|还有呢|详细(说|点)|展开/.test(text)) {
+    const args = /list_notes/.test(lastToolName) ? { page: 1, pageSize: 10 } : {};
+    return {
+      text: '',
+      toolCalls: call(pick(lastToolName), args),
+      mock: true,
+      model: 'mock-model',
+    };
+  }
+
   // 各类只读查询
   const queries: Array<[RegExp, string, Record<string, unknown>]> = [
     [/标签|tag/i, 'list_tags', {}],
@@ -271,9 +293,10 @@ function runMockStep(input: {
 
   return {
     text:
-      '当前使用 mock 模型（未配置真实 LLM Key）。我可以调用以下工具帮你演示：\n' +
+      '当前使用 mock 模型（未配置真实 LLM Key）。我会记住本轮对话的上下文，刷新页面后也能从左侧会话列表继续。可以帮你演示：\n' +
       '- 「查文章 / 查草稿 / 查标签 / 查图片 / 查用户 / 查审计日志 / 查统计」\n' +
       '- 「新建文章《标题》」「删除文章 <ID>」「把文章 <ID> 转为草稿」\n' +
+      '- 追问「继续 / 再查一次」会重复上一步工具调用\n' +
       '所有写操作都会先弹出确认卡片，经你确认后才执行。配置真实 DeepSeek Key 后即可自由对话。',
     toolCalls: [],
     mock: true,

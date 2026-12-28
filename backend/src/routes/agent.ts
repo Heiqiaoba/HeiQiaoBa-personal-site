@@ -6,7 +6,7 @@
  *   { kind: 'confirm', sessionId: string, confirmToken: string, approved: boolean }
  *
  * 事件流：meta / text / tool_start / tool_result / confirm_required / done / error
- * 会话与待确认令牌仅存内存，进程重启即清空（演示版取舍，见 docs/agent-chat-design.md）。
+ * 会话与待确认令牌仅存内存；客户端会携带历史摘要，进程重启后可由前端重新注入以续聊。
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -27,6 +27,16 @@ const chatBodySchema = z.discriminatedUnion('kind', [
     kind: z.literal('message'),
     message: z.string().min(1).max(2000),
     sessionId: z.string().uuid().optional(),
+    /** 客户端保存的对话历史，仅在服务端会话缺失时用于恢复上下文 */
+    history: z
+      .array(
+        z.object({
+          role: z.enum(['user', 'assistant']),
+          content: z.string().min(1).max(4000),
+        }),
+      )
+      .max(30)
+      .optional(),
   }),
   z.object({
     kind: z.literal('confirm'),
@@ -56,10 +66,11 @@ type PendingConfirm = {
   expiresAt: number;
 };
 
-const SESSION_TTL_MS = 30 * 60 * 1000;
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const CONFIRM_TTL_MS = 5 * 60 * 1000;
 const MAX_STEPS = 4;
-const MAX_HISTORY = 12;
+const MAX_HISTORY = 30;
+const MAX_SESSIONS = 200;
 
 const sessions = new Map<string, ChatSession>();
 const pendingConfirms = new Map<string, PendingConfirm>();
@@ -68,10 +79,10 @@ function prune() {
   const now = Date.now();
   for (const [id, s] of sessions) if (now - s.updatedAt > SESSION_TTL_MS) sessions.delete(id);
   for (const [token, p] of pendingConfirms) if (now > p.expiresAt) pendingConfirms.delete(token);
-  if (sessions.size > 100) {
+  if (sessions.size > MAX_SESSIONS) {
     const oldest = [...sessions.values()]
       .sort((a, b) => a.updatedAt - b.updatedAt)
-      .slice(0, sessions.size - 100);
+      .slice(0, sessions.size - MAX_SESSIONS);
     for (const s of oldest) sessions.delete(s.id);
   }
 }
@@ -84,13 +95,13 @@ function getSession(id: string, userId: string): ChatSession | undefined {
   return session;
 }
 
-function ensureSession(id: string, userId: string): ChatSession {
+function ensureSession(id: string, userId: string, seedHistory?: HistoryMessage[]): ChatSession {
   const existing = getSession(id, userId);
   if (existing) return existing;
   const created: ChatSession = {
     id,
     userId,
-    history: [],
+    history: (seedHistory ?? []).slice(-MAX_HISTORY),
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -214,7 +225,11 @@ export async function agentRoutes(app: FastifyInstance) {
         pending = candidate;
       }
 
-      const session = ensureSession(sessionId, auth.userId);
+      const session = ensureSession(
+        sessionId,
+        auth.userId,
+        body.kind === 'message' ? body.history : undefined,
+      );
       const mock = !isRealLlmEnabled();
       const model = mock ? 'mock-model' : (process.env.LLM_MODEL ?? 'deepseek-chat');
       const sse = createSse(reply);

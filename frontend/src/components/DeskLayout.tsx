@@ -10,7 +10,6 @@ import { Button, Drawer } from 'antd';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AgentChatWidget } from './AgentChatWidget';
 
 /** 侧边栏项的 i18n key 类型 */
 type NavKey = Parameters<ReturnType<typeof useI18n>['t']>[0];
@@ -129,9 +128,6 @@ export function DeskLayout({ children }: { children: ReactNode }) {
       >
         {navContent}
       </Drawer>
-
-      {/* 管理员专属 Agent 演示浮窗：只读体验账号与前台访客完全不可见 */}
-      {isAdmin && import.meta.env.VITE_ENABLE_AGENT !== 'false' && <AgentChatWidget />}
     </div>
   );
 }

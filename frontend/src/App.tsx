@@ -6,10 +6,12 @@
  * 真正的安全边界在后端 requireAdmin；前端 AdminGuard 只负责体验层。
  */
 import { AdminGuard, PermissionGuard } from '@/components/AdminGuard';
+import { AgentChatWidget } from '@/components/AgentChatWidget';
 import { AppHeader } from '@/components/AppHeader';
 import { AuthGuard } from '@/components/AuthGuard';
 import { DeskLayout } from '@/components/DeskLayout';
 import { useI18n } from '@/i18n';
+import { usePermissions } from '@/lib/permissions';
 import { Home } from '@/routes/Home';
 import { Login } from '@/routes/Login';
 import { NotFound } from '@/routes/NotFound';
@@ -39,6 +41,7 @@ const { Content, Footer } = Layout;
 export function App() {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const { isAdmin } = usePermissions();
   // 写作台页面自行管理布局，不套公共 Header/Footer
   const isDesk = pathname.startsWith('/write');
 
@@ -80,6 +83,8 @@ export function App() {
             <a href="/feed.xml" className="ml-3 hover:text-[color:var(--brand)]">RSS</a>
           </Footer>
         )}
+        {/* 管理员专属 Agent 浮窗：全站任意页面可见，体验层判定，真边界在后端 requireAdmin */}
+        {isAdmin && import.meta.env.VITE_ENABLE_AGENT !== 'false' && <AgentChatWidget />}
       </Layout>
     </ConfigProvider>
   );
