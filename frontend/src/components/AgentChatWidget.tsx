@@ -649,12 +649,15 @@ export function AgentChatWidget() {
                             key={step.toolCallId}
                             className="agent-chat-tool"
                             open={toolExpanded[step.toolCallId] ?? step.status === 'running'}
-                            onToggle={(e) =>
+                            onToggle={(e) => {
+                              // React 会在事件派发后把合成事件的 currentTarget 置空，
+                              // 批量更新时延后执行的 updater 读到的是 null，必须先取值
+                              const isOpen = e.currentTarget.open;
                               setToolExpanded((prev) => ({
                                 ...prev,
-                                [step.toolCallId]: e.currentTarget.open,
-                              }))
-                            }
+                                [step.toolCallId]: isOpen,
+                              }));
+                            }}
                           >
                             <summary>
                               <span className={`agent-chat-dot agent-chat-dot-${step.status}`} />
