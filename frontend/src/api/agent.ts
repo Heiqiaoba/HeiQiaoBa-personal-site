@@ -1,0 +1,129 @@
+/**
+ * 管理员 Agent 流式客户端：读取 POST /api/v1/agent/chat 的 SSE 事件流。
+ *
+ * 使用原生 fetch + ReadableStream，因为 axios 不提供增量 SSE 解码；
+ * 凭据同源携带（credentials: include），失败时通知 backendWake 触发后端唤醒流程。
+ */
+import { backendWake } from '@/lib/backendWake';
+
+export type AgentToolSideEffect = 'read' | 'write' | 'destructive';
+
+export type AgentToolInfo = {
+  name: string;
+  displayName: string;
+  sideEffect: AgentToolSideEffect;
+  requireConfirm: boolean;
+};
+
+export type AgentChatRequest =
+  | { kind: 'message'; message: string; sessionId?: string }
+  | { kind: 'confirm'; sessionId: string; confirmToken: string; approved: boolean };
+
+export type AgentEvent =
+  | {
+      event: 'meta';
+      data: { sessionId: string; mock: boolean; model: string; tools: AgentToolInfo[] };
+    }
+  | { event: 'text'; data: { delta: string } }
+  | {
+      event: 'tool_start';
+      data: {
+        toolCallId: string;
+        name: string;
+        displayName: string;
+        args: Record<string, unknown>;
+        sideEffect: AgentToolSideEffect;
+        requireConfirm: boolean;
+        confirmToken?: string;
+        confirmReason?: string;
+      };
+    }
+  | {
+      event: 'tool_result';
+      data: {
+        toolCallId: string;
+        name: string;
+        ok: boolean;
+        statusCode: number;
+        result: string;
+        truncated: boolean;
+      };
+    }
+  | {
+      event: 'confirm_required';
+      data: {
+        confirmToken: string;
+        toolCallId: string;
+        name: string;
+        displayName: string;
+        reason?: string;
+        args: Record<string, unknown>;
+      };
+    }
+  | { event: 'done'; data: { awaitingConfirm: boolean; cancelled?: boolean } }
+  | { event: 'error'; data: { message: string } };
+
+function parseChunk(chunk: string): AgentEvent | null {
+  const event = chunk.match(/^event: (.+)$/m)?.[1];
+  const data = chunk.match(/^data: (.+)$/m)?.[1];
+  if (!event || !data) return null;
+  try {
+    return { event, data: JSON.parse(data) } as AgentEvent;
+  } catch {
+    return null;
+  }
+}
+
+export async function streamAgentChat(
+  body: AgentChatRequest,
+  onEvent: (event: AgentEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch('/api/v1/agent/chat', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    backendWake.notifyApiFailure();
+    throw new Error('无法连接后端服务，请稍后再试');
+  }
+
+  if (!response.ok) {
+    if (response.status >= 500) backendWake.notifyApiFailure();
+    let message = `请求失败（HTTP ${response.status}）`;
+    try {
+      const payload = (await response.json()) as { error?: { message?: string } };
+      if (payload.error?.message) message = payload.error.message;
+    } catch {
+      // 保留兜底文案
+    }
+    throw new Error(message);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('当前浏览器不支持流式响应');
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sep = buffer.indexOf('\n\n');
+      while (sep !== -1) {
+        const parsed = parseChunk(buffer.slice(0, sep));
+        if (parsed) onEvent(parsed);
+        buffer = buffer.slice(sep + 2);
+        sep = buffer.indexOf('\n\n');
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}

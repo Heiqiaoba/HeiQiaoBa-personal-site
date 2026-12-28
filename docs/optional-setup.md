@@ -1,4 +1,4 @@
-# 可选功能配置指南（Giscus 评论 / R2 图片持久化）
+# 可选功能配置指南（Giscus 评论 / R2 图片持久化 / 管理员 Agent 演示）
 
 > 这两项不影响站点基本功能，按需配置。只需在 **Render 后端环境变量**里填写，改完重启服务即可；前端无需重新构建。
 
@@ -70,8 +70,72 @@ S3_PUBLIC_URL=https://<你的R2公开域名>   # 例如 https://pub-xxx.r2.dev
 
 > ⚠️ 改图片存储配置后需要**重启 Render 服务**（改环境变量会自动触发重启）。之前存在本地 `uploads/` 里的旧图片不会自动迁移到 R2，如需保留请手动下载后重新上传；不介意旧文章图片的话忽略即可。
 
+## 三、管理员 Agent 演示浮窗（未配 Key 用 mock，配 Key 切真实模型）
+
+浮窗只在 `/write/*` 管理端、且当前登录用户 `role=admin` 时显示；前台访客与只读体验账号完全看不到，接口 `/api/v1/agent/chat` 也由 `requireAdmin` 守卫。
+
+### 默认状态（不用配任何环境变量）
+
+- `ENABLE_AGENT` 默认 `true`，`ENABLE_AGENT_LLM` 默认 `true`；未配置 `LLM_API_KEY` → 使用本地确定性 mock 模型。
+- 无需 API Key、无需数据库迁移、无需改 Worker；可直接在管理端体验 SSE 流式输出、工具调用与写操作二次确认全流程。
+- 想关闭浮窗：后端设 `ENABLE_AGENT=false`，或前端构建时设 `VITE_ENABLE_AGENT=false`。
+
+### 切换到真实模型（DeepSeek）
+
+在后端环境变量（本地 `backend/.env` 或 Render → Environment）增加：
+
+```env
+ENABLE_AGENT=true
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_API_KEY=<你的 DeepSeek API Key>
+LLM_MODEL=deepseek-chat
+```
+
+只需设置 `LLM_API_KEY`，重启后端后浮窗顶部标签就会从「Mock 模型」变为「真实模型」；`ENABLE_AGENT_LLM=false` 可在有 Key 时强制回退 mock。可换用任何 OpenAI 兼容的 `LLM_BASE_URL` / `LLM_MODEL`。Key 只保存在后端，不下发到浏览器。
+
+> 会话与待确认令牌保存在后端进程内存中（30 分钟 / 5 分钟过期），Render 重启会清空对话；写操作仍走现有 REST 路由的权限守卫与审计钩子。
+
+## 四、用 DSH 作为客户端测试（本地 MCP，不经过网站浮窗）
+
+`backend/src/agent/mcp-server.ts` 是一个 stdio MCP 服务器，直接把 [agent/registry.ts](../backend/src/agent/registry.ts) 的 29 个工具暴露给 DSH；DSH 用自己的模型调用真实 REST 路由（`/api/v1/*`），因此**不需要给网站后端配 LLM API Key**，也不经过网页浮窗的 mock 决策器。网站浮窗的 mock/真实模型开关保持独立，见上一节。
+
+默认只开放 13 个只读工具；`BLOG_MCP_ENABLE_WRITE=true` 才开放 16 个写/删除工具。管理员会话由 MCP 服务器自行登录 `POST /api/auth/sign-in/email` 取得（凭据不写进 DSH 配置），所以必须先起本地后端并用 `pnpm create-admin` 建好管理员账号。
+
+在 `backend/.env` 增加：
+
+```env
+BLOG_MCP_BASE_URL=http://localhost:3100
+BLOG_MCP_EMAIL=<管理员邮箱>
+BLOG_MCP_PASSWORD=<管理员密码>
+# BLOG_SESSION_COOKIE=better-auth.session_token=...  # 也可直接复用浏览器里的管理员 Cookie
+# BLOG_MCP_ENABLE_WRITE=true                          # 默认 false，只开放只读工具
+```
+
+自动登录会带 `Origin: CORS_ORIGIN` 通过 Better Auth 的可信来源校验；改完 `backend/.env` 后需让 DSH 重启该 MCP 子进程才会读到新凭据。
+
+在 DSH 的 `~/.dsh/profiles/desktop/cordis.patch.yml` 追加一行（热重载即生效，工具按需加载）：
+
+```yaml
+- insert:
+    - id: mcp-server-heiqiaoba-local
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config:
+        serverName: heiqiaoba
+        transport: stdio
+        command: /Users/a1-6/myProject/HeiQiaoBa-personal-site/backend/node_modules/.bin/tsx
+        args: ['src/agent/mcp-server.ts']
+        cwd: /Users/a1-6/myProject/HeiQiaoBa-personal-site/backend
+        env:
+          BLOG_MCP_ENABLE_WRITE: 'false'
+        toolLoading: on-demand
+```
+
+在 DSH 对话里用 `mcp__heiqiaoba__load_tools` 加载工具后即可发问，例如「查询站点配置」「列出最近文章」。需要试写/删除工具时把 `BLOG_MCP_ENABLE_WRITE` 改为 `true`（同时 `backend/.env` 配好管理员凭据），注意这会真实改动本地数据库。
+
 ## 验证清单
 
+- [ ] 用管理员账号进入 `/write`，右下角出现助手浮窗；发送「查询标签」能看到工具卡片与结果
+- [ ] 发送「删除文章 <ID>」时先弹确认卡片，点取消后数据不变，点确认后才执行
 - [ ] `GET /api/v1/public-config` 返回 giscus 配置，文章页底部有评论区
 - [ ] 后台上传一张图片 → 图片 URL 是 `https://` 开头（R2 域名），刷新页面图片还在
 - [ ] Render 手动重新部署一次 → 图片管理里图片仍在

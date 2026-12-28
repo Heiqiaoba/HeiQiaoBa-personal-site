@@ -53,6 +53,20 @@ const envSchema = z.object({
   GISCUS_REPO_ID: z.string().optional(),
   GISCUS_CATEGORY: z.string().optional(),
   GISCUS_CATEGORY_ID: z.string().optional(),
+  /** Agent 演示总开关：默认关闭，管理员登录管理端后才可见 */
+  ENABLE_AGENT: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** 是否启用真实 LLM；默认 true，配了 LLM_API_KEY 即走真实模型，未配则使用本地 mock */
+  ENABLE_AGENT_LLM: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** OpenAI 兼容的 LLM 接口地址（DeepSeek: https://api.deepseek.com/v1） */
+  LLM_BASE_URL: z.string().default('https://api.deepseek.com/v1'),
+  LLM_API_KEY: z.string().optional(),
+  LLM_MODEL: z.string().default('deepseek-chat'),
 });
 
 const parsed = envSchema.safeParse(process.env);

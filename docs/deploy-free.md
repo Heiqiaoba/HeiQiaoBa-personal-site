@@ -78,6 +78,12 @@ LOG_LEVEL=info
 # S3_ACCESS_KEY=xxx
 # S3_SECRET_KEY=xxx
 # S3_PUBLIC_URL=https://images.example.com
+# 可选：管理员专属 Agent 演示浮窗（未配 Key 用 mock 模型，配了 Key 即走真实模型）
+# ENABLE_AGENT=true
+# ENABLE_AGENT_LLM=true
+# LLM_BASE_URL=https://api.deepseek.com/v1
+# LLM_API_KEY=<DeepSeek API Key，配置后自动切换真实模型；不配则保持 mock>
+# LLM_MODEL=deepseek-chat
 ```
 
 > ⚠️ `BETTER_AUTH_URL` / `CORS_ORIGIN` 填**前端地址**，不是 Render 地址，否则会话 Cookie 与重定向会错。

@@ -4,23 +4,36 @@
  * 解决原来窄屏侧边栏 display:none 导致后台无导航入口的问题。
  */
 import { useI18n } from '@/i18n';
-import { Button, Drawer } from 'antd';
-import { MenuOutlined } from '@ant-design/icons';
-import { Link, useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
 import { usePermissions } from '@/lib/permissions';
+import { MenuOutlined } from '@ant-design/icons';
+import { Button, Drawer } from 'antd';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { AgentChatWidget } from './AgentChatWidget';
 
 /** 侧边栏项的 i18n key 类型 */
 type NavKey = Parameters<ReturnType<typeof useI18n>['t']>[0];
 
 /** 侧边栏项：perm 为 null 表示所有能进写作台的人可见 */
-const NAV: ReadonlyArray<{ to: string; key: NavKey; icon: string; end: boolean; perm: string | null }> = [
+const NAV: ReadonlyArray<{
+  to: string;
+  key: NavKey;
+  icon: string;
+  end: boolean;
+  perm: string | null;
+}> = [
   { to: '/write', key: 'desk.nav.overview', icon: '◫', end: true, perm: null },
   { to: '/write/articles', key: 'desk.nav.articles', icon: '▤', end: false, perm: 'note:read' },
   { to: '/write/drafts', key: 'desk.nav.drafts', icon: '◱', end: false, perm: 'note:read' },
   { to: '/write/images', key: 'images.title', icon: '▧', end: false, perm: 'image:read' },
-  { to: '/write/analytics', key: 'desk.nav.analytics', icon: '◈', end: false, perm: 'analytics:read' },
+  {
+    to: '/write/analytics',
+    key: 'desk.nav.analytics',
+    icon: '◈',
+    end: false,
+    perm: 'analytics:read',
+  },
   { to: '/write/users', key: 'users.title', icon: '♙', end: false, perm: 'user:read' },
   { to: '/write/roles', key: 'roles.title', icon: '◈', end: false, perm: 'role:read' },
   { to: '/write/permissions', key: 'perms.title', icon: '⚑', end: false, perm: 'permission:read' },
@@ -34,20 +47,25 @@ export function DeskLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { has, isAdmin } = usePermissions();
   const [menuOpen, setMenuOpen] = useState(false);
-  const visibleNav = NAV.filter((item) =>
-    item.perm === null || (item.perm === '__admin__' ? isAdmin : has(item.perm)),
+  const visibleNav = NAV.filter(
+    (item) => item.perm === null || (item.perm === '__admin__' ? isAdmin : has(item.perm)),
   );
 
-  const isActive = (to: string, end: boolean) =>
-    end ? pathname === to : pathname.startsWith(to);
+  const isActive = (to: string, end: boolean) => (end ? pathname === to : pathname.startsWith(to));
 
   /** 侧边栏内容：桌面与移动抽屉共用，避免两处维护 */
   const navContent = (
     <>
       <div className="mb-6 flex items-center gap-2 px-3">
         <span className="text-xl text-[color:var(--brand)]">✦</span>
-        <span className="text-base font-semibold text-gray-800 dark:!text-gray-100">{t('nav.write')}</span>
-        {!isAdmin && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">{t('desk.readOnly')}</span>}
+        <span className="text-base font-semibold text-gray-800 dark:!text-gray-100">
+          {t('nav.write')}
+        </span>
+        {!isAdmin && (
+          <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">
+            {t('desk.readOnly')}
+          </span>
+        )}
       </div>
       <nav className="flex flex-col gap-1">
         {visibleNav.map((item) => (
@@ -85,19 +103,35 @@ export function DeskLayout({ children }: { children: ReactNode }) {
 
       {/* 移动端顶部条：汉堡菜单 + 当前页名 */}
       <div className="desk-mobile-bar">
-        <Button type="text" aria-label="open desk menu" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
+        <Button
+          type="text"
+          aria-label="open desk menu"
+          icon={<MenuOutlined />}
+          onClick={() => setMenuOpen(true)}
+        />
         <span className="font-semibold text-[color:var(--text)]">
-          {visibleNav.find((item) => isActive(item.to, item.end)) ? t(visibleNav.find((item) => isActive(item.to, item.end))!.key) : t('nav.write')}
+          {t(visibleNav.find((item) => isActive(item.to, item.end))?.key ?? 'nav.write')}
         </span>
-        <Button type="text" size="small" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{t('lang.switch')}</Button>
+        <Button type="text" size="small" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
+          {t('lang.switch')}
+        </Button>
       </div>
 
       <main className="min-w-0 bg-[color:var(--bg)]">{children}</main>
 
       {/* 移动端抽屉导航 */}
-      <Drawer title={t('nav.write')} placement="left" open={menuOpen} onClose={() => setMenuOpen(false)} width={260}>
+      <Drawer
+        title={t('nav.write')}
+        placement="left"
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        width={260}
+      >
         {navContent}
       </Drawer>
+
+      {/* 管理员专属 Agent 演示浮窗：只读体验账号与前台访客完全不可见 */}
+      {isAdmin && import.meta.env.VITE_ENABLE_AGENT !== 'false' && <AgentChatWidget />}
     </div>
   );
 }

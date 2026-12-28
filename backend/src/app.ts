@@ -12,8 +12,8 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
-import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { toNodeHandler } from 'better-auth/node';
@@ -23,16 +23,17 @@ import { requestLogger } from './config/logger.js';
 import { auth } from './lib/auth.js';
 import { resolveSession } from './lib/context.js';
 import { Errors } from './lib/errors.js';
+import { UPLOAD_DIR } from './lib/storage.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { agentRoutes } from './routes/agent.js';
 import { feedRoutes } from './routes/feed.js';
 import { healthRoutes } from './routes/health.js';
 import { noteRoutes } from './routes/notes.js';
-import { telemetryRoutes } from './routes/telemetry.js';
-import { uploadRoutes } from './routes/upload.js';
+import { publicConfigRoutes } from './routes/public-config.js';
 import { rbacRoutes } from './routes/rbac.js';
 import { sitemapRoutes } from './routes/sitemap.js';
-import { publicConfigRoutes } from './routes/public-config.js';
-import { UPLOAD_DIR } from './lib/storage.js';
+import { telemetryRoutes } from './routes/telemetry.js';
+import { uploadRoutes } from './routes/upload.js';
 
 /**
  * 构建并装配完整的 Fastify 实例（不监听端口）。
@@ -177,6 +178,8 @@ export async function buildApp() {
   // RSS / 站点地图 / robots：挂在根路径（不带 /api 前缀）
   await feedRoutes(app);
   await sitemapRoutes(app);
+  // Agent 演示路由注册在根实例：工具执行器持有的完整路径与 app.inject 保持一致
+  await agentRoutes(app);
 
   // 业务路由统一挂到 /api/v1
   await app.register(

@@ -1,0 +1,378 @@
+/**
+ * 管理员 Agent 演示会话路由（SSE 流式协议）。
+ *
+ * POST /api/v1/agent/chat
+ *   { kind: 'message', message: string, sessionId?: string }
+ *   { kind: 'confirm', sessionId: string, confirmToken: string, approved: boolean }
+ *
+ * 事件流：meta / text / tool_start / tool_result / confirm_required / done / error
+ * 会话与待确认令牌仅存内存，进程重启即清空（演示版取舍，见 docs/agent-chat-design.md）。
+ */
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { type ToolExecutionResult, executeToolCall } from '../agent/executor.js';
+import {
+  type HistoryMessage,
+  type ToolObservation,
+  isRealLlmEnabled,
+  runModelStep,
+} from '../agent/provider.js';
+import { getTool, toModelTools, toolsForUser } from '../agent/registry.js';
+import { getAuth, requireAdmin } from '../lib/context.js';
+import { Errors } from '../lib/errors.js';
+import { hasPermission } from '../services/rbac.service.js';
+
+const chatBodySchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('message'),
+    message: z.string().min(1).max(2000),
+    sessionId: z.string().uuid().optional(),
+  }),
+  z.object({
+    kind: z.literal('confirm'),
+    sessionId: z.string().uuid(),
+    confirmToken: z.string().min(8).max(100),
+    approved: z.boolean(),
+  }),
+]);
+
+type ChatBody = z.infer<typeof chatBodySchema>;
+
+type ChatSession = {
+  id: string;
+  userId: string;
+  history: HistoryMessage[];
+  createdAt: number;
+  updatedAt: number;
+};
+
+type PendingConfirm = {
+  token: string;
+  sessionId: string;
+  userId: string;
+  toolCallId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  expiresAt: number;
+};
+
+const SESSION_TTL_MS = 30 * 60 * 1000;
+const CONFIRM_TTL_MS = 5 * 60 * 1000;
+const MAX_STEPS = 4;
+const MAX_HISTORY = 12;
+
+const sessions = new Map<string, ChatSession>();
+const pendingConfirms = new Map<string, PendingConfirm>();
+
+function prune() {
+  const now = Date.now();
+  for (const [id, s] of sessions) if (now - s.updatedAt > SESSION_TTL_MS) sessions.delete(id);
+  for (const [token, p] of pendingConfirms) if (now > p.expiresAt) pendingConfirms.delete(token);
+  if (sessions.size > 100) {
+    const oldest = [...sessions.values()]
+      .sort((a, b) => a.updatedAt - b.updatedAt)
+      .slice(0, sessions.size - 100);
+    for (const s of oldest) sessions.delete(s.id);
+  }
+}
+
+function getSession(id: string, userId: string): ChatSession | undefined {
+  prune();
+  const session = sessions.get(id);
+  if (!session || session.userId !== userId) return undefined;
+  session.updatedAt = Date.now();
+  return session;
+}
+
+function ensureSession(id: string, userId: string): ChatSession {
+  const existing = getSession(id, userId);
+  if (existing) return existing;
+  const created: ChatSession = {
+    id,
+    userId,
+    history: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  sessions.set(id, created);
+  return created;
+}
+
+function appendHistory(session: ChatSession, messages: HistoryMessage[]) {
+  session.history.push(...messages);
+  if (session.history.length > MAX_HISTORY) {
+    session.history = session.history.slice(-MAX_HISTORY);
+  }
+  session.updatedAt = Date.now();
+}
+
+type Sse = {
+  send(event: string, data: unknown): void;
+  end(): void;
+  readonly ended: boolean;
+};
+
+function createSse(reply: FastifyReply): Sse {
+  reply.hijack();
+  reply.raw.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  reply.raw.flushHeaders();
+  let ended = false;
+  return {
+    send(event: string, data: unknown) {
+      if (ended || reply.raw.destroyed) return;
+      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    },
+    end() {
+      if (ended) return;
+      ended = true;
+      if (!reply.raw.destroyed) reply.raw.end();
+    },
+    get ended() {
+      return ended;
+    },
+  };
+}
+
+function emitText(sse: Sse, text: string) {
+  // 分块发送，让前端有逐字输出体验；无需人为延迟
+  for (let i = 0; i < text.length; i += 24) {
+    sse.send('text', { delta: text.slice(i, i + 24) });
+  }
+}
+
+function toolStartEvent(
+  callId: string,
+  toolName: string,
+  args: Record<string, unknown>,
+  confirm?: { token: string; reason?: string },
+) {
+  const spec = getTool(toolName);
+  return {
+    toolCallId: callId,
+    name: toolName,
+    displayName: spec?.displayName ?? toolName,
+    args,
+    sideEffect: spec?.sideEffect ?? 'read',
+    requireConfirm: Boolean(confirm),
+    confirmToken: confirm?.token,
+    confirmReason: confirm?.reason,
+  };
+}
+
+function toolResultEvent(exec: ToolExecutionResult) {
+  return {
+    toolCallId: exec.toolCallId,
+    name: exec.name,
+    ok: exec.ok,
+    statusCode: exec.statusCode,
+    result: exec.result,
+    truncated: exec.truncated,
+  };
+}
+
+export async function agentRoutes(app: FastifyInstance) {
+  app.post(
+    '/api/v1/agent/chat',
+    {
+      preHandler: [requireAdmin],
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      bodyLimit: 8192,
+    },
+    async (req, reply) => {
+      const parsed = chatBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw Errors.badRequest('请求参数不合法', parsed.error.issues);
+      }
+      const body: ChatBody = parsed.data;
+      const auth = getAuth(req);
+      const specs = await toolsForUser(auth, hasPermission);
+      const modelTools = toModelTools(specs);
+      const sessionId =
+        body.kind === 'message' ? (body.sessionId ?? crypto.randomUUID()) : body.sessionId;
+
+      // 确认类请求在开启 SSE 前完成校验，错误仍由全局 errorHandler 返回 JSON
+      let pending: PendingConfirm | undefined;
+      if (body.kind === 'confirm') {
+        if (!getSession(sessionId, auth.userId)) {
+          throw Errors.badRequest('会话不存在或已过期，请重新开始对话');
+        }
+        const candidate = pendingConfirms.get(body.confirmToken);
+        pendingConfirms.delete(body.confirmToken);
+        if (
+          !candidate ||
+          candidate.userId !== auth.userId ||
+          candidate.sessionId !== sessionId ||
+          Date.now() > candidate.expiresAt
+        ) {
+          throw Errors.badRequest('确认令牌无效或已过期');
+        }
+        pending = candidate;
+      }
+
+      const session = ensureSession(sessionId, auth.userId);
+      const mock = !isRealLlmEnabled();
+      const model = mock ? 'mock-model' : (process.env.LLM_MODEL ?? 'deepseek-chat');
+      const sse = createSse(reply);
+      const abortController = new AbortController();
+      req.raw.on('close', () => {
+        if (!sse.ended) abortController.abort();
+      });
+
+      sse.send('meta', {
+        sessionId,
+        mock,
+        model,
+        tools: specs.map((s) => ({
+          name: s.name,
+          displayName: s.displayName,
+          sideEffect: s.sideEffect,
+          requireConfirm: s.requireConfirm,
+        })),
+      });
+
+      const observations: ToolObservation[] = [];
+      let awaitingConfirm = false;
+      const userMessage = body.kind === 'message' ? body.message : '';
+
+      try {
+        // ---- 确认回合：先执行被确认的工具，再交由模型总结 ----
+        if (body.kind === 'confirm' && pending) {
+          const spec = getTool(pending.toolName);
+          if (spec && body.approved) {
+            sse.send(
+              'tool_start',
+              toolStartEvent(pending.toolCallId, pending.toolName, pending.args),
+            );
+            const exec = await executeToolCall({
+              app,
+              req,
+              spec,
+              toolCallId: pending.toolCallId,
+              args: pending.args,
+            });
+            sse.send('tool_result', toolResultEvent(exec));
+            observations.push({
+              toolCallId: exec.toolCallId,
+              name: exec.name,
+              result: exec.result,
+              ok: exec.ok,
+            });
+            appendHistory(session, [
+              {
+                role: 'assistant',
+                content: `[tool:${exec.name}] ${exec.ok ? 'ok' : 'error'} ${exec.result.slice(0, 300)}`,
+              },
+            ]);
+          }
+          if (!body.approved) {
+            emitText(sse, '已取消该操作，未对站点数据做任何修改。');
+            sse.send('done', { awaitingConfirm: false, cancelled: true });
+            sse.end();
+            return;
+          }
+        } else if (body.kind === 'message') {
+          appendHistory(session, [{ role: 'user', content: body.message }]);
+        }
+
+        // ---- 模型循环：最多 MAX_STEPS 步，遇到需确认工具立即挂起 ----
+        for (let step = 0; step < MAX_STEPS; step++) {
+          const stepResult = await runModelStep({
+            userMessage,
+            history: session.history,
+            observations,
+            tools: modelTools,
+            signal: abortController.signal,
+          });
+
+          if (stepResult.text) {
+            emitText(sse, stepResult.text);
+            appendHistory(session, [{ role: 'assistant', content: stepResult.text }]);
+          }
+
+          if (stepResult.toolCalls.length === 0) break;
+
+          for (const call of stepResult.toolCalls) {
+            const spec = getTool(call.name);
+            if (!spec) {
+              sse.send('tool_result', {
+                toolCallId: call.id,
+                name: call.name,
+                ok: false,
+                statusCode: 400,
+                result: `未知工具：${call.name}`,
+                truncated: false,
+              });
+              continue;
+            }
+            if (spec.requireConfirm) {
+              const token = crypto.randomUUID();
+              const record: PendingConfirm = {
+                token,
+                sessionId,
+                userId: auth.userId,
+                toolCallId: call.id,
+                toolName: call.name,
+                args: call.args,
+                expiresAt: Date.now() + CONFIRM_TTL_MS,
+              };
+              pendingConfirms.set(token, record);
+              sse.send(
+                'tool_start',
+                toolStartEvent(call.id, call.name, call.args, {
+                  token,
+                  reason: spec.confirmReason,
+                }),
+              );
+              sse.send('confirm_required', {
+                confirmToken: token,
+                toolCallId: call.id,
+                name: call.name,
+                displayName: spec.displayName,
+                reason: spec.confirmReason,
+                args: call.args,
+              });
+              awaitingConfirm = true;
+              break;
+            }
+            sse.send('tool_start', toolStartEvent(call.id, call.name, call.args));
+            const exec = await executeToolCall({
+              app,
+              req,
+              spec,
+              toolCallId: call.id,
+              args: call.args,
+            });
+            sse.send('tool_result', toolResultEvent(exec));
+            observations.push({
+              toolCallId: exec.toolCallId,
+              name: exec.name,
+              result: exec.result,
+              ok: exec.ok,
+            });
+          }
+
+          if (awaitingConfirm) break;
+          if (observations.length === 0) break;
+          appendHistory(session, [
+            {
+              role: 'assistant',
+              content: observations
+                .map((o) => `[tool:${o.name}] ${o.ok ? 'ok' : 'error'} ${o.result.slice(0, 300)}`)
+                .join('\n'),
+            },
+          ]);
+        }
+      } catch (err) {
+        sse.send('error', { message: err instanceof Error ? err.message : '处理失败，请稍后重试' });
+      } finally {
+        sse.send('done', { awaitingConfirm });
+        sse.end();
+      }
+    },
+  );
+}

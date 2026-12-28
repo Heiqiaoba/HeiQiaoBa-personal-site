@@ -22,6 +22,7 @@
     "set-role": "tsx src/db/set-role.ts",
     "create-admin": "tsx src/db/create-admin.ts",
     "create-viewer": "tsx src/db/create-viewer.ts",
+    "mcp:dsh": "tsx src/agent/mcp-server.ts",
     "openapi:export": "ENABLE_DOCS=true tsx src/scripts/export-openapi.ts openapi.json"
   },
   "dependencies": {
