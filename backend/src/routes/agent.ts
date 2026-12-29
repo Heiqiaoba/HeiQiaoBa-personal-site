@@ -8,10 +8,11 @@
  *
  * 事件流：meta / text / tool_start / tool_result / confirm_required / done / error
  * tool_start 带 startedAt、tool_result 带 durationMs，便于前端展示工具耗时。
- * 会话与待确认令牌仅存内存；客户端会携带历史摘要，进程重启后可由前端重新注入以续聊。
+ * 会话与待确认令牌仅存内存（会话 24h TTL）；客户端会携带历史摘要，进程重启或过期后可由前端重新注入以续聊。
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { hashConfirmArgs, signConfirmToken, verifyConfirmToken } from '../agent/confirm-token.js';
 import { type ToolExecutionResult, executeToolCall } from '../agent/executor.js';
 import {
   type HistoryMessage,
@@ -39,6 +40,7 @@ const chatBodySchema = z.discriminatedUnion('kind', [
     kind: z.literal('message'),
     message: z.string().min(1).max(2000),
     sessionId: z.string().uuid().optional(),
+    clientMessageId: z.string().max(100).optional(),
     /** 客户端保存的对话历史，仅在服务端会话缺失时用于恢复上下文 */
     history: historySchema,
   }),
@@ -50,7 +52,8 @@ const chatBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('confirm'),
     sessionId: z.string().uuid(),
-    confirmToken: z.string().min(8).max(100),
+    confirmToken: z.string().min(8).max(1024),
+    clientMessageId: z.string().max(100).optional(),
     approved: z.boolean(),
   }),
 ]);
@@ -72,6 +75,7 @@ type PendingConfirm = {
   toolCallId: string;
   toolName: string;
   args: Record<string, unknown>;
+  clientMessageId?: string;
   expiresAt: number;
 };
 
@@ -224,27 +228,54 @@ export async function agentRoutes(app: FastifyInstance) {
 
       // 确认类请求在开启 SSE 前完成校验，错误仍由全局 errorHandler 返回 JSON
       let pending: PendingConfirm | undefined;
-      if (body.kind === 'confirm') {
-        if (!getSession(sessionId, auth.userId)) {
+      const existingSession = getSession(sessionId, auth.userId);
+      let resumed = false;
+      const incomingHistory = 'history' in body ? body.history : undefined;
+      if (body.kind !== 'message' && !existingSession) {
+        if (!incomingHistory?.length) {
           throw Errors.badRequest('会话不存在或已过期，请重新开始对话');
         }
+        resumed = true;
+      }
+      if (body.kind !== 'confirm' && body.sessionId && !existingSession) {
+        // 任何携带 sessionId 的回合都不得覆盖其他用户的同名会话（含 regenerate）
+        if (sessions.has(sessionId)) {
+          throw Errors.badRequest('会话不存在或无权访问，请重新开始对话');
+        }
+        // 进程重启或超过 24h TTL 后，仅在客户端显式携带历史时允许重建会话
+        if (!incomingHistory?.length) {
+          throw Errors.badRequest('会话不存在或已过期，请重新开始对话');
+        }
+        resumed = true;
+      }
+      if (body.kind === 'confirm') {
         const candidate = pendingConfirms.get(body.confirmToken);
-        pendingConfirms.delete(body.confirmToken);
+        const payload = verifyConfirmToken(body.confirmToken);
         if (
           !candidate ||
+          !payload ||
           candidate.userId !== auth.userId ||
           candidate.sessionId !== sessionId ||
+          candidate.toolCallId !== payload.toolCallId ||
+          candidate.toolName !== payload.toolName ||
+          candidate.clientMessageId !== body.clientMessageId ||
+          payload.userId !== auth.userId ||
+          payload.sessionId !== sessionId ||
+          payload.clientMessageId !== body.clientMessageId ||
+          payload.argsHash !== hashConfirmArgs(candidate.args) ||
           Date.now() > candidate.expiresAt
         ) {
           throw Errors.badRequest('确认令牌无效或已过期');
         }
+        // 全部校验通过后才一次性消费，避免越权请求删掉合法用户的令牌
+        pendingConfirms.delete(body.confirmToken);
         pending = candidate;
       }
 
       const session = ensureSession(
         sessionId,
         auth.userId,
-        body.kind === 'message' || body.kind === 'regenerate' ? body.history : undefined,
+        body.kind === 'message' || body.kind === 'regenerate' ? incomingHistory : undefined,
       );
       const mock = !isRealLlmEnabled();
       const model = mock ? 'mock-model' : (process.env.LLM_MODEL ?? 'deepseek-chat');
@@ -257,6 +288,7 @@ export async function agentRoutes(app: FastifyInstance) {
 
       sse.send('meta', {
         sessionId,
+        resumed,
         mock,
         model,
         tools: specs.map((s) => ({
@@ -364,7 +396,16 @@ export async function agentRoutes(app: FastifyInstance) {
               continue;
             }
             if (spec.requireConfirm) {
-              const token = crypto.randomUUID();
+              const expiresAt = Date.now() + CONFIRM_TTL_MS;
+              const token = signConfirmToken({
+                userId: auth.userId,
+                sessionId,
+                toolCallId: call.id,
+                toolName: call.name,
+                clientMessageId: body.kind === 'message' ? body.clientMessageId : undefined,
+                argsHash: hashConfirmArgs(call.args),
+                exp: expiresAt,
+              });
               const record: PendingConfirm = {
                 token,
                 sessionId,
@@ -372,7 +413,8 @@ export async function agentRoutes(app: FastifyInstance) {
                 toolCallId: call.id,
                 toolName: call.name,
                 args: call.args,
-                expiresAt: Date.now() + CONFIRM_TTL_MS,
+                clientMessageId: body.kind === 'message' ? body.clientMessageId : undefined,
+                expiresAt,
               };
               pendingConfirms.set(token, record);
               sse.send(
@@ -389,7 +431,9 @@ export async function agentRoutes(app: FastifyInstance) {
                 displayName: spec.displayName,
                 reason: spec.confirmReason,
                 args: call.args,
-                expiresInMs: CONFIRM_TTL_MS,
+                // 下发剩余有效期而非固定 TTL，避免客户端倒计时与服务端 exp 不一致
+                expiresInMs: Math.max(0, expiresAt - Date.now()),
+                clientMessageId: body.kind === 'message' ? body.clientMessageId : undefined,
               });
               awaitingConfirm = true;
               break;

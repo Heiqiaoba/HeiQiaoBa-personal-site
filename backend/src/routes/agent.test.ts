@@ -139,6 +139,37 @@ describe('Agent chat route', () => {
     expect(reuse.statusCode).toBe(400);
   });
 
+  it('其他管理员不能消耗别人的确认令牌', async () => {
+    sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
+    sessionByCookie.set('admin-session-b', { userId: 'admin-2', sessionId: 's2', role: 'admin' });
+    const first = await send({ kind: 'message', message: '删除文章 abc123def456' });
+    const events = parseSse(first.body);
+    const sessionId = String(events[0]?.data.sessionId);
+    const token = String(events.find((e) => e.event === 'confirm_required')?.data.confirmToken);
+    expect(token.split('.')).toHaveLength(2);
+
+    const hijack = await send(
+      { kind: 'confirm', sessionId, confirmToken: token, approved: true },
+      'admin-session-b',
+    );
+    expect(hijack.statusCode).toBe(400);
+
+    // 合法管理员仍可确认（被拒绝的越权请求不得删除令牌）
+    const owner = await send({
+      kind: 'confirm',
+      sessionId,
+      confirmToken: token,
+      approved: false,
+    });
+    expect(owner.statusCode).toBe(200);
+    expect(
+      parseSse(owner.body)
+        .filter((e) => e.event === 'text')
+        .map((e) => e.data.delta)
+        .join(''),
+    ).toContain('已取消');
+  });
+
   it('携带历史上下文时后端重启后仍能续聊并理解追问', async () => {
     sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
     const sessionId = '11111111-2222-4333-8444-555555555555';
@@ -158,7 +189,19 @@ describe('Agent chat route', () => {
     expect(res.statusCode).toBe(200);
     const events = parseSse(res.body);
     expect(events[0]?.data.sessionId).toBe(sessionId);
+    expect(events[0]?.data.resumed).toBe(true);
     expect(events.find((e) => e.event === 'tool_start')?.data.name).toBe('list_tags');
+  });
+
+  it('客户端指定不存在的会话且无历史时拒绝，不静默创建新会话', async () => {
+    sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
+    const missing = '99999999-8888-4333-8444-555555555555';
+    const res = await send({ kind: 'message', message: '查询标签', sessionId: missing });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.stringify(res.json())).toContain('会话不存在');
+
+    const regen = await send({ kind: 'regenerate', sessionId: missing });
+    expect(regen.statusCode).toBe(400);
   });
 
   it('参数校验与请求体验证生效', async () => {
@@ -170,7 +213,12 @@ describe('Agent chat route', () => {
   it('regenerate 回退上一条助手回复并重新生成，不重复追加用户提问', async () => {
     sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
     const sessionId = '11111111-2222-4333-8444-555555555556';
-    const first = await send({ kind: 'message', message: '查询标签', sessionId });
+    const first = await send({
+      kind: 'message',
+      message: '查询标签',
+      sessionId,
+      history: [{ role: 'user', content: '查询标签' }],
+    });
     expect(first.statusCode).toBe(200);
 
     const regen = await send({ kind: 'regenerate', sessionId });
