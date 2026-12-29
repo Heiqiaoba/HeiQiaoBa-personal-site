@@ -17,6 +17,7 @@ import { and, eq, inArray } from 'drizzle-orm';
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { agentViaDetail } from '../agent/internal-request.js';
 import { db, schema } from '../db/index.js';
 import { requireAuth, requirePermission } from '../lib/context.js';
 import { Errors } from '../lib/errors.js';
@@ -69,7 +70,10 @@ export async function rbacRoutes(app: FastifyInstance) {
     const path = req.url.split('?')[0] ?? '';
     // 路由挂在 /api/v1 前缀下，req.url 形如 /api/v1/admin/users，用 includes 判断
     if (!path.includes('/admin/')) return;
-    void audit(req.auth?.userId, `${req.method} ${path}`, path, { statusCode: reply.statusCode });
+    void audit(req.auth?.userId, `${req.method} ${path}`, path, {
+      statusCode: reply.statusCode,
+      ...agentViaDetail(req),
+    });
   });
 
   // 审计日志查询（仅管理员）

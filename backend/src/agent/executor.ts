@@ -8,6 +8,7 @@
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hasPermission } from '../services/rbac.service.js';
+import { agentInjectHeaders } from './internal-request.js';
 import { SAFE_SEGMENT, type ToolSpec } from './registry.js';
 
 export type ToolExecutionResult = {
@@ -117,8 +118,11 @@ export async function executeToolCall(input: {
   if (req.headers.cookie) headers.cookie = req.headers.cookie;
   if (typeof req.headers['user-agent'] === 'string')
     headers['user-agent'] = req.headers['user-agent'];
+  // 注入进程内随机令牌，审计钩子据此识别 Agent 工具发起的请求并写入 via: agent
+  Object.assign(headers, agentInjectHeaders());
 
   let response: Awaited<ReturnType<FastifyInstance['inject']>>;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     response = await Promise.race([
       app.inject({
@@ -132,9 +136,9 @@ export async function executeToolCall(input: {
         payload:
           spec.method !== 'GET' && Object.keys(rest).length > 0 ? (rest as object) : undefined,
       }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('工具执行超时')), spec.timeoutMs),
-      ),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('工具执行超时')), spec.timeoutMs);
+      }),
     ]);
   } catch (err) {
     return {
@@ -145,6 +149,8 @@ export async function executeToolCall(input: {
       result: err instanceof Error ? err.message : '工具执行失败',
       truncated: false,
     };
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
   }
 
   let bodyText = response.body || '';

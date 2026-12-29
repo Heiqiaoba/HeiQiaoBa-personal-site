@@ -10,9 +10,11 @@
 import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
 import { z } from 'zod';
+import { agentViaDetail } from '../agent/internal-request.js';
 import { requirePermission } from '../lib/context.js';
 import { Errors } from '../lib/errors.js';
 import { storage } from '../lib/storage.js';
+import { audit } from '../services/audit.service.js';
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 // 允许常见位图；不允许 SVG（可作为脚本载体导致存储型 XSS）
@@ -64,6 +66,10 @@ export async function uploadRoutes(app: FastifyInstance) {
   app.delete('/images/:name', { onRequest: [requirePermission('image:delete')] }, async (req) => {
     const { name } = nameParam.parse(req.params);
     await storage.remove(name);
+    void audit(req.auth?.userId, `DELETE /api/v1/images/${name}`, `/api/v1/images/${name}`, {
+      statusCode: 200,
+      ...agentViaDetail(req),
+    });
     return { ok: true };
   });
 }
