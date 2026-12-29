@@ -20,6 +20,8 @@ export type HistoryMessage = { role: 'user' | 'assistant'; content: string };
 export type ToolObservation = {
   toolCallId: string;
   name: string;
+  /** 模型实际传入的工具参数，回放给模型时不得伪造为 {} */
+  arguments?: Record<string, unknown>;
   /** 已截断的工具执行结果文本 */
   result: string;
   ok: boolean;
@@ -76,9 +78,10 @@ async function runOpenAiStep(input: {
   onText?: (delta: string) => void;
 }): Promise<ModelStepResult> {
   const messages: Record<string, unknown>[] = [{ role: 'system', content: SYSTEM_PROMPT }];
-  // session.history 已包含本轮 user 消息和 `[tool:...]` 观察摘要；
-  // 过滤掉观察摘要避免与标准 tool 消息重复，也不重复追加当前 user 消息。
-  const history = input.history.filter((m) => !m.content.startsWith('[tool:')).slice(-20);
+  // session.history 包含本轮 user 消息和此前步骤的 `[tool:...]` 观察摘要；
+  // 历史摘要作为普通 assistant 文本回放，只有当前步骤的 observations 才构造
+  // 带 tool_call_id 的 assistant.tool_calls + role:tool 消息，避免跨步重复 tool_call_id。
+  const history = input.history.slice(-20);
   for (const msg of history) {
     messages.push({ role: msg.role, content: msg.content });
   }
@@ -89,7 +92,7 @@ async function runOpenAiStep(input: {
       tool_calls: input.observations.map((o) => ({
         id: o.toolCallId,
         type: 'function',
-        function: { name: o.name, arguments: '{}' },
+        function: { name: o.name, arguments: JSON.stringify(o.arguments ?? {}) },
       })),
     });
     for (const o of input.observations) {
@@ -249,18 +252,23 @@ function runMockStep(input: {
   const pick = (name: string) => (available.has(name) ? name : null);
   const text = input.userMessage.trim();
 
-  // 第二轮：已有工具观察结果，做自然语言总结
+  // 第二轮：已有工具观察结果（当前步骤或上一轮写入 history 的摘要），做自然语言总结
+  let summary: string | undefined;
   if (input.observations.length > 0) {
     const lines = input.observations.map((o) => {
       const snippet = o.result.length > 600 ? `${o.result.slice(0, 600)}…` : o.result;
       return `- ${o.name}：${o.ok ? '执行成功' : '执行失败'}\n  ${snippet.replace(/\n/g, '\n  ')}`;
     });
-    return {
-      text: `已执行 ${input.observations.length} 个工具调用：\n${lines.join('\n')}`,
-      toolCalls: [],
-      mock: true,
-      model: 'mock-model',
-    };
+    summary = `已执行 ${input.observations.length} 个工具调用：\n${lines.join('\n')}`;
+  } else if (input.history.at(-1)?.content.startsWith('[tool:')) {
+    const lines = (input.history.at(-1)?.content ?? '')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => `- ${line.length > 600 ? `${line.slice(0, 600)}…` : line}`);
+    summary = `已执行工具调用：\n${lines.join('\n')}`;
+  }
+  if (summary !== undefined) {
+    return { text: summary, toolCalls: [], mock: true, model: 'mock-model' };
   }
 
   const call = (name: string | null, args: Record<string, unknown> = {}) =>

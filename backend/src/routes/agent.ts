@@ -267,7 +267,9 @@ export async function agentRoutes(app: FastifyInstance) {
         })),
       });
 
-      const observations: ToolObservation[] = [];
+      // 只保留当前步骤的观察回放给模型，避免跨步重复 tool_call_id；
+      // 此前步骤的观察摘要已写入 session.history
+      let observations: ToolObservation[] = [];
       let awaitingConfirm = false;
       let userMessage = body.kind === 'message' ? body.message : '';
 
@@ -291,6 +293,7 @@ export async function agentRoutes(app: FastifyInstance) {
             observations.push({
               toolCallId: exec.toolCallId,
               name: exec.name,
+              arguments: pending.args,
               result: exec.result,
               ok: exec.ok,
             });
@@ -310,11 +313,11 @@ export async function agentRoutes(app: FastifyInstance) {
         } else if (body.kind === 'message') {
           appendHistory(session, [{ role: 'user', content: body.message }]);
         } else if (body.kind === 'regenerate') {
-          // 回退上一轮助手的最终回复，避免重复回答；保留用户提问与工具观察
+          // 回退上一轮助手的最终回复与工具摘要，避免重复回答或沿用陈旧观察；保留用户提问
           while (
             session.history.length > 0 &&
             session.history.at(-1)?.role === 'assistant' &&
-            !session.history.at(-1)?.content.startsWith('[tool:')
+            session.history.at(-1)?.content
           ) {
             session.history.pop();
           }
@@ -324,10 +327,12 @@ export async function agentRoutes(app: FastifyInstance) {
 
         // ---- 模型循环：最多 MAX_STEPS 步，遇到需确认工具立即挂起 ----
         for (let step = 0; step < MAX_STEPS; step++) {
+          const stepObservations = observations;
+          observations = [];
           const stepResult = await runModelStep({
             userMessage,
             history: session.history,
-            observations,
+            observations: stepObservations,
             tools: modelTools,
             signal: abortController.signal,
             onText: (delta) => sse.send('text', { delta }),
@@ -342,7 +347,10 @@ export async function agentRoutes(app: FastifyInstance) {
 
           if (stepResult.toolCalls.length === 0) break;
 
+          const seenToolCallIds = new Set<string>();
           for (const call of stepResult.toolCalls) {
+            if (seenToolCallIds.has(call.id)) continue;
+            seenToolCallIds.add(call.id);
             const spec = getTool(call.name);
             if (!spec) {
               sse.send('tool_result', {
@@ -397,6 +405,7 @@ export async function agentRoutes(app: FastifyInstance) {
             observations.push({
               toolCallId: exec.toolCallId,
               name: exec.name,
+              arguments: call.args,
               result: exec.result,
               ok: exec.ok,
             });
