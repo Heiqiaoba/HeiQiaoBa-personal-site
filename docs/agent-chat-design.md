@@ -360,17 +360,17 @@ x-request-id: <req.id>
 - 后端 `backend/src/agent/registry.ts`：29 个工具（A 组 4 只读 + D 组 9 管理员只读 + E 组 16 管理员写入），参数由 Zod 契约生成 JSON Schema，全部写工具 `requireConfirm: true`。
 - 后端 `backend/src/agent/provider.ts`：`runModelStep` 统一接口；配了 `LLM_API_KEY`（且 `ENABLE_AGENT_LLM` 未显式设为 false）时走 OpenAI 兼容 `/chat/completions`（支持 tool_calls 与 30s 超时），否则走本地确定性 mock（关键词 → 工具调用 → 结果总结）。
 - 后端 `backend/src/agent/executor.ts`：`app.inject` 复用现有 REST 路由的权限守卫与审计钩子；路径参数白名单正则、Cookie 透传、敏感字段脱敏、结果按 `maxResponseChars` 截断、超时保护。
-- 后端 `backend/src/routes/agent.ts`：`POST /api/v1/agent/chat` 由 `requireAdmin` 守卫，SSE 事件 `meta/text/tool_start/tool_result/confirm_required/done/error`；会话内存 24 小时且按 `userId` 隔离、确认令牌 5 分钟且一次性绑定 `userId+sessionId+clientMessageId`；客户端指定不存在的会话且无历史时拒绝，携带历史时（含 `regenerate`）以 `meta.resumed = true` 重建；路由独立限流 20/min；写工具挂起等待 `kind:'confirm'` 回合，拒绝时不执行任何工具。
-- 后端 `backend/src/agent/confirm-token.ts` / `backend/src/agent/internal-request.ts`：HMAC 令牌签名与进程内随机内部请求令牌；`confirm_required` 下发 `expiresInMs` 供前端倒计时，避免时钟偏差。
+- 后端 `backend/src/agent/conversation.ts`：会话与确认生命周期深模块，单一接口收拢归属校验、TTL/淘汰、历史裁剪与 regenerate 回退、确认令牌签发与一次性消费；时钟与存储通过内部 seam 注入，每个 Fastify 实例独享台账。`backend/src/routes/agent.ts` 只做 HTTP/SSE 适配：`POST /api/v1/agent/chat` 由 `requireAdmin` 守卫，SSE 事件 `meta/text/tool_start/tool_result/confirm_required/done/error`；会话内存 24 小时、确认令牌 5 分钟且一次性绑定 `userId+sessionId+clientMessageId`；客户端指定不存在的会话且无历史时拒绝，携带历史时（含 `regenerate`）以 `meta.resumed = true` 重建；路由独立限流 20/min；写工具挂起等待 `kind:'confirm'` 回合，拒绝时不执行任何工具。
+- 后端 `backend/src/agent/confirm-token.ts` / `backend/src/agent/internal-request.ts`：HMAC 令牌签名（验签接受注入时钟）与进程内随机内部请求令牌；`confirm_required` 下发 `expiresInMs` 供前端倒计时，避免时钟偏差。
 - 后端 `backend/src/config/env.ts`：新增 `ENABLE_AGENT`（默认 true）、`ENABLE_AGENT_LLM`（默认 true）、`LLM_BASE_URL/LLM_API_KEY/LLM_MODEL`。
 - 前端 `frontend/src/api/agent.ts` + `frontend/src/components/AgentChatWidget.tsx` + `frontend/src/styles/agent-chat.css`：原生 fetch 流式解析、工具折叠卡片、二次确认弹卡、快捷提问、停止按钮；`DeskLayout.tsx` 仅在 `isAdmin && VITE_ENABLE_AGENT !== 'false'` 时挂载。
-- 测试：`backend/src/routes/agent.test.ts`（鉴权、mock 只读全链路、写操作确认拒绝与令牌一次性、参数校验）、`backend/src/routes/agent-session.test.ts`（会话跨用户隔离、过期重建、`clientMessageId` 绑定）、`backend/src/agent/provider.test.ts`（上游 SSE CRLF/CR/多行 data）、`backend/src/agent/internal-request.test.ts`（内部令牌防伪造）、`frontend/src/api/agent.test.ts`（SSE 分块解码、401 与网络错误）、`frontend/src/components/ApiAuthSync.test.tsx`（401 清理会话缓存）、`frontend/src/components/AgentChatWidget.storage.test.tsx`（按用户隔离、20 条上限、同步归一化）。
+- 测试：`backend/src/agent/conversation.test.ts`（注入时钟验证会话 TTL、`MAX_SESSIONS` 淘汰、确认令牌过期、并发一次性消费、跨用户/跨消息/篡改拒绝、重启恢复与历史裁剪）、`backend/src/routes/agent.test.ts`（鉴权、mock 只读全链路、写操作确认拒绝与令牌一次性、参数校验）、`backend/src/routes/agent-session.test.ts`（会话跨用户隔离、过期重建、`clientMessageId` 绑定）、`backend/src/agent/provider.test.ts`（上游 SSE CRLF/CR/多行 data）、`backend/src/agent/internal-request.test.ts`（内部令牌防伪造）、`frontend/src/api/agent.test.ts`（SSE 分块解码、401 与网络错误）、`frontend/src/components/ApiAuthSync.test.tsx`（401 清理会话缓存）、`frontend/src/components/AgentChatWidget.storage.test.tsx`（按用户隔离、20 条上限、同步归一化）。
 
 **刻意简化（与 §9 威胁矩阵的差异）**
-- 确认令牌由 `BETTER_AUTH_SECRET` 派生 HMAC-SHA256 签名（绑定 `userId+sessionId+toolCallId+toolName+argsHash+exp`），一次性消费由进程内 `pendingConfirms` 保证；会话与令牌仅存内存，重启即失效（演示版可接受）。
+- 确认令牌由 `BETTER_AUTH_SECRET` 派生 HMAC-SHA256 签名（绑定 `userId+sessionId+toolCallId+toolName+argsHash+exp`），一次性消费由 `AgentConversation` 内部 `pendingConfirms` 台账保证；会话与令牌仅存内存，重启即失效（演示版可接受）。
 - 未加 Worker 入站剥离与 `allowList`：路由本身 `requireAdmin`，非管理员直接 403。
 - 审计沿用 `backend/src/routes/rbac.ts:66-74` 现有钩子，但改用 `backend/src/agent/internal-request.ts` 的进程内随机令牌校验（不可由外部伪造 `x-agent-via`）；`backend/src/routes/upload.ts` 的图片删除补显式审计，确保 `admin_delete_image` 也写 `via: agent`。
 - 401 刻意复用全局 `setUnauthorizedHandler`（`frontend/src/api/client.ts` 的 `notifyUnauthorized()`），与 §5.3/§6 原定"组件内处理、不跳转"不同：统一登录过期体验；由于 401 时无法可靠判定过期的是哪个账号，在 `ApiAuthSync` 中按更严格口径清空本机全部 Agent 会话缓存键（含旧版键），避免换账号后读到残留会话。
 - 写请求未做 `clientMessageId` 幂等去重缓存；`clientMessageId` 仅用于绑定确认令牌，重复执行仍由令牌一次性消费与模型 `maxSteps=4` 控制。
 
-**本地启动验证**：`cd backend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 与 `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部通过（后端 14 文件 52 测试、前端 13 文件 41 测试）；`pnpm typecheck` 不依赖本机 Postgres，完整 `pnpm test` 的 DB 用例需要本机 Postgres 5433 运行。
+**本地启动验证**：`cd backend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 与 `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部通过（后端 16 文件 63 测试、前端 13 文件 41 测试）；`pnpm typecheck` 不依赖本机 Postgres，完整 `pnpm test` 的 DB 用例需要本机 Postgres 5433 运行。

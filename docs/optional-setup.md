@@ -93,7 +93,7 @@ LLM_MODEL=deepseek-chat
 
 只需设置 `LLM_API_KEY`，重启后端后浮窗顶部标签就会从「Mock 模型」变为「真实模型」；`ENABLE_AGENT_LLM=false` 可在有 Key 时强制回退 mock。可换用任何 OpenAI 兼容的 `LLM_BASE_URL` / `LLM_MODEL`。Key 只保存在后端，不下发到浏览器。
 
-> 会话与待确认令牌保存在后端进程内存中（30 分钟 / 5 分钟过期），Render 重启会清空对话；写操作仍走现有 REST 路由的权限守卫与审计钩子。
+> 会话与待确认令牌保存在后端进程内存中（24 小时 / 5 分钟过期），Render 重启会清空对话；写操作仍走现有 REST 路由的权限守卫与审计钩子。
 
 ## 四、用 DSH 作为客户端测试（本地 MCP，不经过网站浮窗）
 
