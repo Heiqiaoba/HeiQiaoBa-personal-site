@@ -162,44 +162,55 @@ async function runOpenAiStep(input: {
   let fullText = '';
   let usage: { promptTokens?: number; completionTokens?: number } | undefined;
 
+  const handleFrame = (frame: string) => {
+    const dataLines = frame
+      .split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).replace(/^ /, ''));
+    const raw = dataLines.join('\n').trim();
+    if (!raw || raw === '[DONE]') return;
+    let chunk: StreamDelta;
+    try {
+      chunk = JSON.parse(raw) as StreamDelta;
+    } catch {
+      return;
+    }
+    if (chunk.usage) {
+      usage = {
+        promptTokens: chunk.usage.prompt_tokens,
+        completionTokens: chunk.usage.completion_tokens,
+      };
+    }
+    const delta = chunk.choices?.[0]?.delta;
+    if (typeof delta?.content === 'string' && delta.content) {
+      fullText += delta.content;
+      input.onText?.(delta.content);
+    }
+    for (const frag of delta?.tool_calls ?? []) {
+      const idx = frag.index ?? 0;
+      const slot = toolAcc.get(idx) ?? { id: '', name: '', arguments: '' };
+      if (frag.id) slot.id = frag.id;
+      if (frag.function?.name) slot.name += frag.function.name;
+      if (frag.function?.arguments) slot.arguments += frag.function.arguments;
+      toolAcc.set(idx, slot);
+    }
+  };
+
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue;
-        const raw = line.slice(5).trim();
-        if (!raw || raw === '[DONE]') continue;
-        let chunk: StreamDelta;
-        try {
-          chunk = JSON.parse(raw) as StreamDelta;
-        } catch {
-          continue;
-        }
-        if (chunk.usage) {
-          usage = {
-            promptTokens: chunk.usage.prompt_tokens,
-            completionTokens: chunk.usage.completion_tokens,
-          };
-        }
-        const delta = chunk.choices?.[0]?.delta;
-        if (typeof delta?.content === 'string' && delta.content) {
-          fullText += delta.content;
-          input.onText?.(delta.content);
-        }
-        for (const frag of delta?.tool_calls ?? []) {
-          const idx = frag.index ?? 0;
-          const slot = toolAcc.get(idx) ?? { id: '', name: '', arguments: '' };
-          if (frag.id) slot.id = frag.id;
-          if (frag.function?.name) slot.name += frag.function.name;
-          if (frag.function?.arguments) slot.arguments += frag.function.arguments;
-          toolAcc.set(idx, slot);
-        }
-      }
+      const chunk = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+      // 末尾单独 \r 可能是跨分块的 \r\n 前半段，保留到下一块再归一化
+      const trailingCr = chunk.endsWith('\r');
+      buffer = (trailingCr ? chunk.slice(0, -1) : chunk).replace(/\r/g, '\n');
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() ?? '';
+      for (const frame of frames) handleFrame(frame);
+      if (trailingCr) buffer += '\r';
     }
+    buffer = (buffer + decoder.decode()).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (buffer.trim()) handleFrame(buffer);
   } catch (err) {
     if (input.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
       throw Errors.badRequest('模型请求已取消');

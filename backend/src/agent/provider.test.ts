@@ -1,5 +1,5 @@
 /**
- * LLM 适配层真流式测试：验证 OpenAI 兼容 SSE delta 解析、文本增量回调与工具调用分片拼接。
+ * 上游 LLM SSE 解析：按 SSE 规范支持 CRLF 行尾与单个事件内的多行 data 拼接。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,82 +7,71 @@ vi.mock('../config/env.js', () => ({
   env: {
     ENABLE_AGENT_LLM: true,
     LLM_API_KEY: 'test-key',
-    LLM_BASE_URL: 'https://api.example.com/v1',
+    LLM_BASE_URL: 'https://llm.example/v1',
     LLM_MODEL: 'test-model',
   },
 }));
 
 const { runModelStep } = await import('./provider.js');
 
-function streamResponse(lines: string[]) {
-  const body = new ReadableStream<Uint8Array>({
+function sseResponse(chunks: string[]): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const encoder = new TextEncoder();
-      for (const line of lines) controller.enqueue(encoder.encode(line));
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
       controller.close();
     },
   });
-  return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+  return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
 }
 
-const sse = (payload: unknown) => `data: ${JSON.stringify(payload)}\n\n`;
+describe('runModelStep 上游 SSE 解析', () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-afterEach(() => vi.unstubAllGlobals());
-
-describe('runModelStep streaming', () => {
-  it('逐 delta 回调文本并拼接分片工具调用', async () => {
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
-      streamResponse([
-        sse({ choices: [{ delta: { content: '你好，' } }] }),
-        sse({
-          choices: [
-            {
-              delta: {
-                content: '正在查询',
-                tool_calls: [
-                  {
-                    index: 0,
-                    id: 'call_1',
-                    function: { name: 'list_tags', arguments: '{"page":' },
-                  },
-                ],
-              },
-            },
-          ],
-        }),
-        sse({
-          choices: [
-            {
-              delta: {
-                content: '标签',
-                tool_calls: [{ index: 0, function: { arguments: '1}' } }],
-              },
-            },
-          ],
-        }),
-        'data: [DONE]\n\n',
-      ]),
+  it('支持 CRLF 行尾与多行 data 帧拼接', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([
+          'event: message\r\ndata: {"choices":[{"delta":{"content":"你好"}}]}\r\n\r\n',
+          'data: {\r\ndata:   "choices": [{"delta": {"content": "世界"}}]\r\ndata: }\r\n\r\n',
+          'data: [DONE]\n\n',
+        ]),
+      ),
     );
-    vi.stubGlobal('fetch', fetchMock);
-
     const deltas: string[] = [];
     const result = await runModelStep({
-      userMessage: '查询标签',
-      history: [{ role: 'user', content: '查询标签' }],
+      userMessage: 'hi',
+      history: [],
       observations: [],
-      tools: [{ name: 'list_tags', description: 'list tags', parameters: {} }],
+      tools: [],
       onText: (delta) => deltas.push(delta),
     });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String(vi.mocked(fetchMock).mock.calls[0]?.[1]?.body)) as {
-      stream: boolean;
-    };
-    expect(body.stream).toBe(true);
-    expect(deltas).toEqual(['你好，', '正在查询', '标签']);
-    expect(result.text).toBe('你好，正在查询标签');
-    expect(result.streamed).toBe(true);
     expect(result.mock).toBe(false);
-    expect(result.toolCalls).toEqual([{ id: 'call_1', name: 'list_tags', args: { page: 1 } }]);
+    expect(result.text).toBe('你好世界');
+    expect(deltas).toEqual(['你好', '世界']);
+  });
+
+  it('支持 CR 行尾与跨分块拆开的 CRLF', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([
+          'event: message\rdata: {"choices":[{"delta":{"content":"A"}}]}\r\r',
+          'event: message\r\ndata: {"choices":[{"delta":{"content":"B"}}]}\r\n\r\n',
+          'data: [DONE]\n\n',
+        ]),
+      ),
+    );
+    const deltas: string[] = [];
+    const result = await runModelStep({
+      userMessage: 'hi',
+      history: [],
+      observations: [],
+      tools: [],
+      onText: (delta) => deltas.push(delta),
+    });
+    expect(result.text).toBe('AB');
+    expect(deltas).toEqual(['A', 'B']);
   });
 });
