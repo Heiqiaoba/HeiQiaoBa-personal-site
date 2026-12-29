@@ -53,7 +53,7 @@ const envSchema = z.object({
   GISCUS_REPO_ID: z.string().optional(),
   GISCUS_CATEGORY: z.string().optional(),
   GISCUS_CATEGORY_ID: z.string().optional(),
-  /** Agent 演示总开关：默认关闭，管理员登录管理端后才可见 */
+  /** Agent 演示总开关：默认开启，设为 false 时不注册 /api/v1/agent/chat 路由 */
   ENABLE_AGENT: z
     .enum(['true', 'false'])
     .default('true')

@@ -179,7 +179,8 @@ export async function buildApp() {
   await feedRoutes(app);
   await sitemapRoutes(app);
   // Agent 演示路由注册在根实例：工具执行器持有的完整路径与 app.inject 保持一致
-  await agentRoutes(app);
+  // ENABLE_AGENT=false 时不注册路由，可一键关闭整个 Agent 能力
+  if (env.ENABLE_AGENT) await agentRoutes(app);
 
   // 业务路由统一挂到 /api/v1
   await app.register(
