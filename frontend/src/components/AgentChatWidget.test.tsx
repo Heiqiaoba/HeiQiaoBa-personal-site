@@ -1,13 +1,18 @@
+import { agentConversationsKey } from '@/lib/agent-storage';
 /**
  * 管理员助手浮窗回归测试：工具轨迹 <details> 展开/收起时不得因 React 合成事件
  * 复用（currentTarget 置空）抛出 "Cannot read properties of null (reading 'open')"。
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentChatWidget } from './AgentChatWidget';
 
-const STORAGE_KEY = 'heiqiaoba-agent-conversations';
+vi.mock('@/lib/auth-client', () => ({
+  useSession: () => ({ data: { user: { id: 'user-a' } } }),
+}));
+
+const STORAGE_KEY = agentConversationsKey('user-a');
 
 function seedConversation() {
   localStorage.setItem(

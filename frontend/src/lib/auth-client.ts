@@ -6,6 +6,8 @@
  */
 import { adminClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
+import { clearAgentConversations } from './agent-storage';
+import { queryClient } from './queryClient';
 
 /**
  * 认证请求始终走同源 origin + /api/auth：
@@ -46,8 +48,8 @@ export async function signOutAndClear() {
     await signOut();
   } finally {
     // 即使 signOut 网络失败也要清本地缓存：本地已无有效会话，残留数据只会误导
-    const { queryClient } = await import('./queryClient');
     void queryClient.cancelQueries();
     queryClient.clear();
+    clearAgentConversations();
   }
 }

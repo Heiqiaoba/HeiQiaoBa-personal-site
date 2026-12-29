@@ -4,6 +4,12 @@ import {
   type AgentToolSideEffect,
   streamAgentChat,
 } from '@/api/agent';
+import {
+  agentConversationsKey,
+  loadAgentConversations,
+  saveAgentConversations,
+} from '@/lib/agent-storage';
+import { useSession } from '@/lib/auth-client';
 import { track } from '@/lib/telemetry';
 import {
   CheckCircleOutlined,
@@ -82,7 +88,6 @@ type Conversation = {
   messages: ChatMessage[];
 };
 
-const STORAGE_KEY = 'heiqiaoba-agent-conversations';
 const MAX_STORED_CONVERSATIONS = 30;
 const MAX_BACKEND_HISTORY = 30;
 const QUICK_PROMPTS = ['查询已发布文章', '查询草稿', '查询标签', '查询站点配置'];
@@ -126,24 +131,6 @@ function groupSessions(list: Conversation[]) {
   return groups.filter((g) => g.items.length > 0);
 }
 
-function loadConversations(): Conversation[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (c): c is Conversation =>
-        Boolean(c) &&
-        typeof c === 'object' &&
-        typeof (c as Conversation).id === 'string' &&
-        Array.isArray((c as Conversation).messages),
-    );
-  } catch {
-    return [];
-  }
-}
-
 function makeConversation(title = '新对话'): Conversation {
   return { id: uid(), title, updatedAt: Date.now(), messages: [] };
 }
@@ -157,8 +144,15 @@ function historyFrom(messages: ChatMessage[]) {
 
 export function AgentChatWidget() {
   const queryClient = useQueryClient();
+  const { data: session } = useSession();
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  const storageKey = userId ? agentConversationsKey(userId) : undefined;
   const [open, setOpen] = useState(false);
-  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
+  const [conversations, setConversations] = useState<Conversation[]>(() =>
+    storageKey ? loadAgentConversations<Conversation>(storageKey) : [],
+  );
+  // 与 conversations 同批次更新，确保持久化 effect 不会把旧用户的会话写进新键
+  const [loadedKey, setLoadedKey] = useState<string | undefined>(storageKey);
   const [activeId, setActiveId] = useState<string | undefined>(() => conversations[0]?.id);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -197,24 +191,29 @@ export function AgentChatWidget() {
   }, [open, scrollSignal]);
 
   useEffect(() => {
-    try {
-      // 截断工具结果，避免 localStorage 配额溢出
-      const trimmed = conversations.slice(0, MAX_STORED_CONVERSATIONS).map((c) => ({
-        ...c,
-        messages: c.messages.map((m) => ({
-          ...m,
-          text: m.text.slice(0, 8000),
-          toolSteps: m.toolSteps.map((s) => ({
-            ...s,
-            result: s.result?.slice(0, 1500),
-          })),
+    if (loadedKey === storageKey) return;
+    setLoadedKey(storageKey);
+    const next = storageKey ? loadAgentConversations<Conversation>(storageKey) : [];
+    setConversations(next);
+    setActiveId(next[0]?.id);
+  }, [storageKey, loadedKey]);
+
+  useEffect(() => {
+    if (!storageKey || loadedKey !== storageKey) return;
+    // 截断工具结果，避免 localStorage 配额溢出
+    const trimmed = conversations.slice(0, MAX_STORED_CONVERSATIONS).map((c) => ({
+      ...c,
+      messages: c.messages.map((m) => ({
+        ...m,
+        text: m.text.slice(0, 8000),
+        toolSteps: m.toolSteps.map((s) => ({
+          ...s,
+          result: s.result?.slice(0, 1500),
         })),
-      }));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
-    } catch {
-      // 存储不可用时退化为仅内存会话
-    }
-  }, [conversations]);
+      })),
+    }));
+    saveAgentConversations(storageKey, trimmed);
+  }, [conversations, storageKey, loadedKey]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
