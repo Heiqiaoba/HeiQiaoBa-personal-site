@@ -4,7 +4,9 @@
  * 使用原生 fetch + ReadableStream，因为 axios 不提供增量 SSE 解码；
  * 凭据同源携带（credentials: include），失败时通知 backendWake 触发后端唤醒流程。
  */
+import { ApiError, apiErrorFromResponse } from '@/api/client';
 import { backendWake } from '@/lib/backendWake';
+import { telemetry } from '@/lib/telemetry';
 
 export type AgentToolSideEffect = 'read' | 'write' | 'destructive';
 
@@ -20,6 +22,8 @@ export type AgentChatRequest =
       kind: 'message';
       message: string;
       sessionId?: string;
+      /** 客户端生成的消息 ID，后端用于绑定待确认令牌 */
+      clientMessageId?: string;
       /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
       history?: Array<{ role: 'user' | 'assistant'; content: string }>;
     }
@@ -29,12 +33,23 @@ export type AgentChatRequest =
       /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
       history?: Array<{ role: 'user' | 'assistant'; content: string }>;
     }
-  | { kind: 'confirm'; sessionId: string; confirmToken: string; approved: boolean };
+  | {
+      kind: 'confirm';
+      sessionId: string;
+      confirmToken: string;
+      approved: boolean;
+      clientMessageId?: string;
+    };
 
 export type AgentEvent =
   | {
       event: 'meta';
-      data: { sessionId: string; mock: boolean; model: string; tools: AgentToolInfo[] };
+      data: {
+        sessionId: string;
+        mock: boolean;
+        model: string;
+        tools: AgentToolInfo[];
+      };
     }
   | { event: 'text'; data: { delta: string } }
   | {
@@ -74,6 +89,7 @@ export type AgentEvent =
         args: Record<string, unknown>;
         /** 确认令牌剩余有效期（毫秒），避免客户端时钟偏差影响倒计时 */
         expiresInMs?: number;
+        clientMessageId?: string;
       };
     }
   | { event: 'done'; data: { awaitingConfirm: boolean; cancelled?: boolean } }
@@ -129,19 +145,19 @@ export async function streamAgentChat(
   } catch (err) {
     if (signal?.aborted) throw err;
     backendWake.notifyApiFailure();
-    throw new Error('无法连接后端服务，请稍后再试');
+    telemetry.track('api_error', {
+      code: 'NETWORK',
+      method: 'POST',
+      path: '/api/v1/agent/chat',
+    });
+    throw new ApiError({
+      code: 'NETWORK',
+      message: '无法连接后端服务，请稍后再试',
+    });
   }
 
   if (!response.ok) {
-    if (response.status >= 500) backendWake.notifyApiFailure();
-    let message = `请求失败（HTTP ${response.status}）`;
-    try {
-      const payload = (await response.json()) as { error?: { message?: string } };
-      if (payload.error?.message) message = payload.error.message;
-    } catch {
-      // 保留兜底文案
-    }
-    throw new Error(message);
+    throw await apiErrorFromResponse(response, '/api/v1/agent/chat');
   }
 
   const reader = response.body?.getReader();

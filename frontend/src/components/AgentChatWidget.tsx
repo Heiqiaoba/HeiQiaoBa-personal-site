@@ -67,6 +67,8 @@ type PendingConfirm = {
   displayName: string;
   reason?: string;
   args: Record<string, unknown>;
+  /** 触发本次确认的用户消息 ID，与服务端 clientMessageId 绑定 */
+  clientMessageId?: string;
   expiresAt: number;
 };
 
@@ -82,6 +84,21 @@ type ChatMessage = {
   streaming?: boolean;
 };
 
+/**
+ * 持久层只存 role/text；恢复时补齐 UI 所需的空 toolSteps 并清除不可复用的待确认令牌。
+ * 必须在 useState 初始化阶段就调用：同步拿到登录态时不会出现异步归一化空窗。
+ */
+function normalizeConversations(raw: Conversation[]): Conversation[] {
+  return raw.map((c) => ({
+    ...c,
+    messages: (Array.isArray(c.messages) ? c.messages : []).map((m) => ({
+      ...m,
+      toolSteps: Array.isArray(m.toolSteps) ? m.toolSteps : [],
+      pendingConfirm: undefined,
+    })),
+  }));
+}
+
 type Conversation = {
   id: string;
   title: string;
@@ -89,8 +106,9 @@ type Conversation = {
   messages: ChatMessage[];
 };
 
-const MAX_STORED_CONVERSATIONS = 30;
-const MAX_BACKEND_HISTORY = 30;
+const MAX_STORED_CONVERSATIONS = 20;
+const MAX_BACKEND_HISTORY = 20;
+const MAX_STORED_MESSAGE_CHARS = 8000;
 const QUICK_PROMPTS = ['查询已发布文章', '查询草稿', '查询标签', '查询站点配置'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CONFIRM_TTL_MS = 5 * 60 * 1000;
@@ -107,7 +125,10 @@ function formatDuration(ms?: number): string {
 }
 
 function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function formatCountdown(ms: number): string {
@@ -157,7 +178,7 @@ export function AgentChatWidget() {
   const storageKey = userId ? agentConversationsKey(userId) : undefined;
   const [open, setOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>(() =>
-    storageKey ? loadAgentConversations<Conversation>(storageKey) : [],
+    storageKey ? normalizeConversations(loadAgentConversations<Conversation>(storageKey)) : [],
   );
   // 与 conversations 同批次更新，确保持久化 effect 不会把旧用户的会话写进新键
   const [loadedKey, setLoadedKey] = useState<string | undefined>(storageKey);
@@ -204,24 +225,28 @@ export function AgentChatWidget() {
     if (loadedKey === storageKey) return;
     setLoadedKey(storageKey);
     const next = storageKey ? loadAgentConversations<Conversation>(storageKey) : [];
-    setConversations(next);
+    setConversations(normalizeConversations(next));
     setActiveId(next[0]?.id);
   }, [storageKey, loadedKey]);
 
   useEffect(() => {
     if (!storageKey || loadedKey !== storageKey) return;
-    // 截断工具结果，避免 localStorage 配额溢出
-    const trimmed = conversations.slice(0, MAX_STORED_CONVERSATIONS).map((c) => ({
-      ...c,
-      messages: c.messages.map((m) => ({
-        ...m,
-        text: m.text.slice(0, 8000),
-        toolSteps: m.toolSteps.map((s) => ({
-          ...s,
-          result: s.result?.slice(0, 1500),
-        })),
-      })),
-    }));
+    // 设计规格：最多 20 条会话、每条仅存 role/content，不持久化工具原始结果
+    const trimmed = [...conversations]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_STORED_CONVERSATIONS)
+      .map((c) => ({
+        ...c,
+        messages: c.messages
+          .filter((m) => !m.streaming && m.text.trim())
+          .slice(-MAX_BACKEND_HISTORY)
+          .map((m) => ({
+            id: m.id,
+            role: m.role,
+            text: m.text.slice(0, MAX_STORED_MESSAGE_CHARS),
+            createdAt: m.createdAt,
+          })),
+      }));
     saveAgentConversations(storageKey, trimmed);
   }, [conversations, storageKey, loadedKey]);
 
@@ -259,7 +284,10 @@ export function AgentChatWidget() {
         toolSideEffectsRef.current = new Map(event.data.tools.map((t) => [t.name, t.sideEffect]));
         break;
       case 'text':
-        patchMessage(convId, messageId, (m) => ({ ...m, text: m.text + event.data.delta }));
+        patchMessage(convId, messageId, (m) => ({
+          ...m,
+          text: m.text + event.data.delta,
+        }));
         break;
       case 'tool_start':
         toolSideEffectsRef.current.set(event.data.name, event.data.sideEffect);
@@ -311,6 +339,7 @@ export function AgentChatWidget() {
             displayName: event.data.displayName,
             reason: event.data.reason,
             args: event.data.args,
+            clientMessageId: event.data.clientMessageId,
             expiresAt: Date.now() + (event.data.expiresInMs ?? CONFIRM_TTL_MS),
           },
         }));
@@ -344,19 +373,34 @@ export function AgentChatWidget() {
     const controller = new AbortController();
     abortRef.current = controller;
     setBusy(true);
+    let currentConvId = convId;
     try {
       await streamAgentChat(
         body,
-        (event) => applyEvent(event, convId, messageId),
+        (event) => {
+          // 首次对话不传 sessionId，服务端生成后用 meta 下发；同步本地会话 ID 供后续确认与追问
+          if (
+            event.event === 'meta' &&
+            event.data.sessionId &&
+            event.data.sessionId !== currentConvId
+          ) {
+            const oldId = currentConvId;
+            const newId = String(event.data.sessionId);
+            currentConvId = newId;
+            setConversations((prev) => prev.map((c) => (c.id === oldId ? { ...c, id: newId } : c)));
+            setActiveId((cur) => (cur === oldId ? newId : cur));
+          }
+          applyEvent(event, currentConvId, messageId);
+        },
         controller.signal,
       );
     } catch (err) {
       if (controller.signal.aborted) {
-        patchMessage(convId, messageId, (m) => ({ ...m, streaming: false }));
+        patchMessage(currentConvId, messageId, (m) => ({ ...m, streaming: false }));
         setBusy(false);
         return;
       }
-      patchMessage(convId, messageId, (m) => ({
+      patchMessage(currentConvId, messageId, (m) => ({
         ...m,
         error: err instanceof Error ? err.message : '请求失败',
         streaming: false,
@@ -437,7 +481,14 @@ export function AgentChatWidget() {
     setInput('');
     track('agent_action', { action: 'send', mock: isMock ? 'true' : 'false' });
     void runTurn(
-      { kind: 'message', message: content, sessionId: convId, history: priorHistory },
+      {
+        kind: 'message',
+        message: content,
+        // 新会话不传 sessionId：服务端生成后经 meta 事件下发并同步本地 ID
+        sessionId: existing?.messages.length ? convId : undefined,
+        clientMessageId: userMsg.id,
+        history: priorHistory,
+      },
       convId,
       assistantMsg.id,
     );
@@ -501,18 +552,28 @@ export function AgentChatWidget() {
     const convId = activeId;
     if (busy || !convId) return;
     if (pending.expiresAt <= Date.now()) {
-      patchMessage(convId, messageId, (m) => ({ ...m, pendingConfirm: undefined }));
+      patchMessage(convId, messageId, (m) => ({
+        ...m,
+        pendingConfirm: undefined,
+      }));
       if (approved) message.warning('确认已过期，请重新发起请求');
       return;
     }
-    patchMessage(convId, messageId, (m) => ({ ...m, pendingConfirm: undefined }));
-    track('agent_action', { action: approved ? 'confirm' : 'cancel', tool: pending.name });
+    patchMessage(convId, messageId, (m) => ({
+      ...m,
+      pendingConfirm: undefined,
+    }));
+    track('agent_action', {
+      action: approved ? 'confirm' : 'cancel',
+      tool: pending.name,
+    });
     void runTurn(
       {
         kind: 'confirm',
         sessionId: convId,
         confirmToken: pending.token,
         approved,
+        clientMessageId: pending.clientMessageId,
       },
       convId,
       messageId,

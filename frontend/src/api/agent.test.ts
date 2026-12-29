@@ -3,6 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, streamAgentChat } from './agent';
+import { ApiError, setUnauthorizedHandler } from './client';
 
 function sseResponse(source: string, chunkSize = 7): Response {
   const bytes = new TextEncoder().encode(source);
@@ -14,7 +15,10 @@ function sseResponse(source: string, chunkSize = 7): Response {
       controller.close();
     },
   });
-  return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
 }
 
 async function collect(source: string): Promise<AgentEvent[]> {
@@ -28,7 +32,10 @@ async function collect(source: string): Promise<AgentEvent[]> {
 }
 
 describe('streamAgentChat SSE 帧解析', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setUnauthorizedHandler(undefined);
+  });
 
   it('支持 CRLF 分隔符与心跳注释', async () => {
     const source = [
@@ -37,7 +44,10 @@ describe('streamAgentChat SSE 帧解析', () => {
       'event: text\r\ndata: {"delta":"你好"}\r\n\r\n',
     ].join('');
     expect(await collect(source)).toEqual([
-      { event: 'meta', data: { sessionId: 's1', mock: true, model: 'm', tools: [] } },
+      {
+        event: 'meta',
+        data: { sessionId: 's1', mock: true, model: 'm', tools: [] },
+      },
       { event: 'text', data: { delta: '你好' } },
     ]);
   });
@@ -80,5 +90,29 @@ describe('streamAgentChat SSE 帧解析', () => {
     await expect(streamAgentChat({ kind: 'message', message: 'hi' }, () => {})).rejects.toThrow(
       'Admin access required',
     );
+  });
+
+  it('401 响应归一化为 ApiError 并触发 401 处理器', async () => {
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: { code: 'UNAUTHORIZED', message: '登录已过期' },
+              requestId: 'r1',
+            }),
+            { status: 401 },
+          ),
+      ),
+    );
+    const err = await streamAgentChat({ kind: 'message', message: 'hi' }, () => {}).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(401);
+    expect(err.code).toBe('UNAUTHORIZED');
+    expect(err.requestId).toBe('r1');
+    expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 });
