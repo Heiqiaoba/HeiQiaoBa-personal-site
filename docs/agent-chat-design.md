@@ -244,7 +244,7 @@ x-request-id: <req.id>
 | `tool_result` | `{ toolCallId, ok, status?, code?, summary, truncated }` | 芯片显示结果摘要；写操作成功后 invalidate 查询缓存 |
 | `delta` | `{ text }` | 追加到助手气泡（本地 Markdown 渲染） |
 | `confirmation_required` | `{ toolCallId, name, display, args, reason, token }` | 弹 Antd Modal 显示工具/参数摘要 + 允许/拒绝 |
-| `error` | `{ code, message, requestId }` | 气泡内错误提示；401 只提示"登录已过期"，不触发全局跳转 |
+| `error` | `{ code, message, requestId }` | 气泡内错误提示；401 经 `apiErrorFromResponse` 触发全局 `setUnauthorizedHandler` 跳 `/login`（见 §12 刻意偏离） |
 | `done` | `{ clientMessageId, status: 'completed'\|'awaiting_confirmation'\|'cancelled', usage?: { steps, inputTokens, outputTokens } }` | 结束流、收起 loading、持久化历史 |
 
 错误码：`RATE_LIMITED` / `UNAUTHORIZED` / `TOOL_FORBIDDEN` / `LLM_ERROR` / `TOOL_TIMEOUT` / `BACKEND_AWAKE` / `INVALID_REQUEST` / `CANCELLED`。
@@ -258,7 +258,7 @@ x-request-id: <req.id>
 **位置**：`frontend/src/components/AgentChatWidget.tsx`，只挂载在 `/write/*` 的 DeskLayout 内，且先判断当前用户 `role === 'admin'`，否则返回 `null`。公开博客页面完全不加载/不渲染该组件，访客看不到任何入口，也不会产生额外请求。
 
 - **不复用** `frontend/src/api/client.ts` 的 axios 实例：其 `timeout: 10_000` 会掐断流式响应，且 JSON 解析假设不适合 SSE。使用原生 `fetch` + `response.body.getReader()` + `TextDecoder` + SSE 帧解析器（支持 `\r\n`、多行 `data:`、心跳注释、event 名）。
-- `credentials: 'same-origin'`，Cookie 自动携带；401 在组件内处理，不调用 `setUnauthorizedHandler`。
+- `credentials: 'same-origin'`，Cookie 自动携带；401 经 `frontend/src/api/client.ts` 的 `notifyUnauthorized()` 触发全局 `setUnauthorizedHandler` 跳 `/login` 并清空该用户的 Agent 会话缓存（见 §12 刻意偏离）。
 - 与 `frontend/src/lib/backendWake.ts` 联动：若 `state === 'waking'`，先显示"正在唤醒后端（首次访问约 30–50 秒）…"并等待 `ok` 再发请求；收到 `BACKEND_AWAKE` 或 502/503/504 时也调用 `backendWake.notifyApiFailure()` 展示唤醒态。
 - UI：右下角悬浮按钮（移动端缩为图标，抽屉全屏），展开后含消息列表、工具芯片、确认 Modal、停止按钮（`AbortController.abort()`）、清空历史。位置避让 Antd Modal（`z-index: 1000`）与 bytemd 工具栏；`/write/*` 页面默认收起以免遮挡 DeskLayout 侧栏。
 - 数据流：写工具成功后 `queryClient.invalidateQueries()` 刷新当前页面数据；助手回答中的笔记 slug 可渲染为站内链接。
@@ -360,15 +360,17 @@ x-request-id: <req.id>
 - 后端 `backend/src/agent/registry.ts`：29 个工具（A 组 4 只读 + D 组 9 管理员只读 + E 组 16 管理员写入），参数由 Zod 契约生成 JSON Schema，全部写工具 `requireConfirm: true`。
 - 后端 `backend/src/agent/provider.ts`：`runModelStep` 统一接口；配了 `LLM_API_KEY`（且 `ENABLE_AGENT_LLM` 未显式设为 false）时走 OpenAI 兼容 `/chat/completions`（支持 tool_calls 与 30s 超时），否则走本地确定性 mock（关键词 → 工具调用 → 结果总结）。
 - 后端 `backend/src/agent/executor.ts`：`app.inject` 复用现有 REST 路由的权限守卫与审计钩子；路径参数白名单正则、Cookie 透传、敏感字段脱敏、结果按 `maxResponseChars` 截断、超时保护。
-- 后端 `backend/src/routes/agent.ts`：`POST /api/v1/agent/chat` 由 `requireAdmin` 守卫，SSE 事件 `meta/text/tool_start/tool_result/confirm_required/done/error`；会话内存 30 分钟、确认令牌 5 分钟且一次性绑定 `userId+sessionId`；路由独立限流 20/min；写工具挂起等待 `kind:'confirm'` 回合，拒绝时不执行任何工具。
+- 后端 `backend/src/routes/agent.ts`：`POST /api/v1/agent/chat` 由 `requireAdmin` 守卫，SSE 事件 `meta/text/tool_start/tool_result/confirm_required/done/error`；会话内存 24 小时且按 `userId` 隔离、确认令牌 5 分钟且一次性绑定 `userId+sessionId+clientMessageId`；客户端指定不存在的会话且无历史时拒绝，携带历史时（含 `regenerate`）以 `meta.resumed = true` 重建；路由独立限流 20/min；写工具挂起等待 `kind:'confirm'` 回合，拒绝时不执行任何工具。
+- 后端 `backend/src/agent/confirm-token.ts` / `backend/src/agent/internal-request.ts`：HMAC 令牌签名与进程内随机内部请求令牌；`confirm_required` 下发 `expiresInMs` 供前端倒计时，避免时钟偏差。
 - 后端 `backend/src/config/env.ts`：新增 `ENABLE_AGENT`（默认 true）、`ENABLE_AGENT_LLM`（默认 true）、`LLM_BASE_URL/LLM_API_KEY/LLM_MODEL`。
 - 前端 `frontend/src/api/agent.ts` + `frontend/src/components/AgentChatWidget.tsx` + `frontend/src/styles/agent-chat.css`：原生 fetch 流式解析、工具折叠卡片、二次确认弹卡、快捷提问、停止按钮；`DeskLayout.tsx` 仅在 `isAdmin && VITE_ENABLE_AGENT !== 'false'` 时挂载。
-- 测试：`backend/src/routes/agent.test.ts`（鉴权、mock 只读全链路、写操作确认拒绝与令牌一次性、参数校验）、`frontend/src/api/agent.test.ts`（SSE 分块解码、错误处理）。
+- 测试：`backend/src/routes/agent.test.ts`（鉴权、mock 只读全链路、写操作确认拒绝与令牌一次性、参数校验）、`backend/src/routes/agent-session.test.ts`（会话跨用户隔离、过期重建、`clientMessageId` 绑定）、`backend/src/agent/provider.test.ts`（上游 SSE CRLF/CR/多行 data）、`backend/src/agent/internal-request.test.ts`（内部令牌防伪造）、`frontend/src/api/agent.test.ts`（SSE 分块解码、401 与网络错误）、`frontend/src/components/ApiAuthSync.test.tsx`（401 清理会话缓存）、`frontend/src/components/AgentChatWidget.storage.test.tsx`（按用户隔离、20 条上限、同步归一化）。
 
 **刻意简化（与 §9 威胁矩阵的差异）**
-- 确认令牌为进程内随机 UUID，非 HMAC 签名；会话与令牌仅存内存，重启即失效（演示版可接受）。
+- 确认令牌由 `BETTER_AUTH_SECRET` 派生 HMAC-SHA256 签名（绑定 `userId+sessionId+toolCallId+toolName+argsHash+exp`），一次性消费由进程内 `pendingConfirms` 保证；会话与令牌仅存内存，重启即失效（演示版可接受）。
 - 未加 Worker 入站剥离与 `allowList`：路由本身 `requireAdmin`，非管理员直接 403。
-- 审计沿用 `backend/src/routes/rbac.ts:60-66` 现有钩子，未加 `via: agent` 标记。
-- 未加 `clientMessageId` 去重缓存；由确认令牌一次性消费与模型 `maxSteps=4` 控制重复执行。
+- 审计沿用 `backend/src/routes/rbac.ts:66-74` 现有钩子，但改用 `backend/src/agent/internal-request.ts` 的进程内随机令牌校验（不可由外部伪造 `x-agent-via`）；`backend/src/routes/upload.ts` 的图片删除补显式审计，确保 `admin_delete_image` 也写 `via: agent`。
+- 401 刻意复用全局 `setUnauthorizedHandler`（`frontend/src/api/client.ts` 的 `notifyUnauthorized()`），与 §5.3/§6 原定"组件内处理、不跳转"不同：统一登录过期体验；由于 401 时无法可靠判定过期的是哪个账号，在 `ApiAuthSync` 中按更严格口径清空本机全部 Agent 会话缓存键（含旧版键），避免换账号后读到残留会话。
+- 写请求未做 `clientMessageId` 幂等去重缓存；`clientMessageId` 仅用于绑定确认令牌，重复执行仍由令牌一次性消费与模型 `maxSteps=4` 控制。
 
-**本地启动验证**：`cd backend && pnpm typecheck`、`cd frontend && pnpm typecheck` 通过；`vitest run src/routes/agent.test.ts`（4/4）与 `vitest run src/api/agent.test.ts`（2/2）通过。完整 `backend pnpm test` 中既有 DB 相关用例需要本机 Postgres 5433 运行，与本次改动无关。
+**本地启动验证**：`cd backend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 与 `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部通过（后端 14 文件 52 测试、前端 13 文件 41 测试）；`pnpm typecheck` 不依赖本机 Postgres，完整 `pnpm test` 的 DB 用例需要本机 Postgres 5433 运行。
