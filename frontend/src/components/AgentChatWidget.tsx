@@ -1,4 +1,9 @@
-import { type AgentEvent, type AgentToolInfo, streamAgentChat } from '@/api/agent';
+import {
+  type AgentEvent,
+  type AgentToolInfo,
+  type AgentToolSideEffect,
+  streamAgentChat,
+} from '@/api/agent';
 import { track } from '@/lib/telemetry';
 import {
   CheckCircleOutlined,
@@ -24,6 +29,7 @@ import {
   UserOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Input, Tag, Tooltip, message } from 'antd';
 /**
  * 管理员专属 Agent 浮窗：全站任意页面可见，仅 isAdmin 为真时挂载。
@@ -150,6 +156,7 @@ function historyFrom(messages: ChatMessage[]) {
 }
 
 export function AgentChatWidget() {
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
   const [activeId, setActiveId] = useState<string | undefined>(() => conversations[0]?.id);
@@ -165,6 +172,7 @@ export function AgentChatWidget() {
   const [toolExpanded, setToolExpanded] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | undefined>(undefined);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const toolSideEffectsRef = useRef<Map<string, AgentToolSideEffect>>(new Map());
 
   const active = conversations.find((c) => c.id === activeId);
   const messages = active?.messages ?? [];
@@ -232,11 +240,13 @@ export function AgentChatWidget() {
       case 'meta':
         setIsMock(event.data.mock);
         setTools(event.data.tools);
+        toolSideEffectsRef.current = new Map(event.data.tools.map((t) => [t.name, t.sideEffect]));
         break;
       case 'text':
         patchMessage(convId, messageId, (m) => ({ ...m, text: m.text + event.data.delta }));
         break;
       case 'tool_start':
+        toolSideEffectsRef.current.set(event.data.name, event.data.sideEffect);
         patchMessage(convId, messageId, (m) => ({
           ...m,
           toolSteps: [
@@ -254,6 +264,13 @@ export function AgentChatWidget() {
         }));
         break;
       case 'tool_result':
+        // 写/破坏性工具成功后失效 React Query 缓存，避免页面停留在写前旧数据
+        if (event.data.ok) {
+          const sideEffect = toolSideEffectsRef.current.get(event.data.name);
+          if (sideEffect === 'write' || sideEffect === 'destructive') {
+            queryClient.invalidateQueries();
+          }
+        }
         patchMessage(convId, messageId, (m) => ({
           ...m,
           toolSteps: m.toolSteps.map((s) =>

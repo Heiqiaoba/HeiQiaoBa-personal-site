@@ -2,6 +2,7 @@
  * 管理员助手浮窗回归测试：工具轨迹 <details> 展开/收起时不得因 React 合成事件
  * 复用（currentTarget 置空）抛出 "Cannot read properties of null (reading 'open')"。
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AgentChatWidget } from './AgentChatWidget';
@@ -54,7 +55,11 @@ describe('AgentChatWidget 工具轨迹折叠', () => {
   });
 
   it('切换 details 展开状态时不抛错且保留展开结果', () => {
-    render(<AgentChatWidget />);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AgentChatWidget />
+      </QueryClientProvider>,
+    );
     fireEvent.click(screen.getByRole('button', { name: '管理员助手' }));
 
     const details = document.querySelector<HTMLDetailsElement>('details.agent-chat-tool');
