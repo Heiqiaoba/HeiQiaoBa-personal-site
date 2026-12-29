@@ -8,7 +8,7 @@
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hasPermission } from '../services/rbac.service.js';
-import type { ToolSpec } from './registry.js';
+import { SAFE_SEGMENT, type ToolSpec } from './registry.js';
 
 export type ToolExecutionResult = {
   toolCallId: string;
@@ -35,6 +35,8 @@ function redact(value: unknown, depth = 0): unknown {
   return value;
 }
 
+const FORBIDDEN_PATH_VALUE = /[\\/]|\.\./;
+
 /** 将工具参数拆成路径参数、查询参数与请求体 */
 function splitArgs(spec: ToolSpec, args: Record<string, unknown>) {
   const placeholders = [...spec.path.matchAll(/:([a-zA-Z0-9_]+)/g)]
@@ -43,7 +45,11 @@ function splitArgs(spec: ToolSpec, args: Record<string, unknown>) {
   const pathValues: Record<string, string> = {};
   for (const key of placeholders) {
     const value = args[key];
-    if (typeof value !== 'string' || !/^[a-zA-Z0-9._-]{1,200}$/.test(value)) {
+    if (
+      typeof value !== 'string' ||
+      !SAFE_SEGMENT.test(value) ||
+      FORBIDDEN_PATH_VALUE.test(value)
+    ) {
       throw new Error(`参数 ${key} 非法`);
     }
     pathValues[key] = encodeURIComponent(value);

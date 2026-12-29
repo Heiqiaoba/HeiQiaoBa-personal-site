@@ -38,7 +38,9 @@ export type ToolSpec = {
 const emptyArgs = z.object({});
 const idArgs = z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/, '非法 ID') });
 const slugArgs = z.object({ slug: z.string().regex(/^[a-z0-9-]{1,100}$/, '非法 slug') });
-const imageNameArgs = z.object({ name: z.string().regex(/^[a-zA-Z0-9._-]{1,200}$/, '非法文件名') });
+/** 路径段与文件名白名单：字母数字开头，仅允许字母数字 . _ -，长度 1..200 */
+export const SAFE_SEGMENT = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
+const imageNameArgs = z.object({ name: z.string().regex(SAFE_SEGMENT, '非法文件名') });
 const versionArgs = z.object({
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
   versionId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
