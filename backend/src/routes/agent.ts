@@ -389,6 +389,7 @@ export async function agentRoutes(app: FastifyInstance) {
                 displayName: spec.displayName,
                 reason: spec.confirmReason,
                 args: call.args,
+                expiresInMs: CONFIRM_TTL_MS,
               });
               awaitingConfirm = true;
               break;

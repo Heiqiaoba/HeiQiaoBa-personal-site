@@ -1,47 +1,70 @@
-/** Agent SSE 客户端测试：覆盖分块解码、事件派发与错误提示 */
+/**
+ * SSE 帧解析回归测试：支持 CRLF 分隔符、心跳注释与多行 data 拼接。
+ */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, streamAgentChat } from './agent';
 
-const sse = (events: Array<{ event: string; data: unknown }>) =>
-  events.map((e) => `event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`).join('');
-
-function mockFetchStream(body: string, status = 200) {
-  const encoder = new TextEncoder();
-  const chunks = [
-    body.slice(0, Math.floor(body.length / 2)),
-    body.slice(Math.floor(body.length / 2)),
-  ];
-  let i = 0;
+function sseResponse(source: string, chunkSize = 7): Response {
+  const bytes = new TextEncoder().encode(source);
   const stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      const chunk = chunks[i++];
-      if (chunk !== undefined) controller.enqueue(encoder.encode(chunk));
-      else controller.close();
+    start(controller) {
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        controller.enqueue(bytes.slice(i, i + chunkSize));
+      }
+      controller.close();
     },
   });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      async () =>
-        new Response(stream, { status, headers: { 'Content-Type': 'text/event-stream' } }),
-    ),
-  );
+  return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+async function collect(source: string): Promise<AgentEvent[]> {
+  const events: AgentEvent[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => sseResponse(source)),
+  );
+  await streamAgentChat({ kind: 'message', message: 'hi' }, (e) => events.push(e));
+  return events;
+}
 
-describe('streamAgentChat', () => {
-  it('按分块解码 SSE 并依次派发事件', async () => {
-    const payload = sse([
-      { event: 'meta', data: { sessionId: 's1', mock: true, model: 'mock-model', tools: [] } },
+describe('streamAgentChat SSE 帧解析', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('支持 CRLF 分隔符与心跳注释', async () => {
+    const source = [
+      ': heartbeat\r\n\r\n',
+      'event: meta\r\ndata: {"sessionId":"s1","mock":true,"model":"m","tools":[]}\r\n\r\n',
+      'event: text\r\ndata: {"delta":"你好"}\r\n\r\n',
+    ].join('');
+    expect(await collect(source)).toEqual([
+      { event: 'meta', data: { sessionId: 's1', mock: true, model: 'm', tools: [] } },
       { event: 'text', data: { delta: '你好' } },
+    ]);
+  });
+
+  it('支持多行 data 按 SSE 规范以换行拼接后解析', async () => {
+    const source = [
+      'event: text\r\n',
+      'data: {\r\n',
+      'data:   "delta": "第一行\\n第二行"\r\n',
+      'data: }\r\n',
+      '\r\n',
+      'event: done\r\ndata: {"awaitingConfirm":false}\r\n\r\n',
+    ].join('');
+    expect(await collect(source)).toEqual([
+      { event: 'text', data: { delta: '第一行\n第二行' } },
       { event: 'done', data: { awaitingConfirm: false } },
     ]);
-    mockFetchStream(payload);
-    const received: AgentEvent[] = [];
-    await streamAgentChat({ kind: 'message', message: 'hi' }, (e) => received.push(e));
-    expect(received.map((e) => e.event)).toEqual(['meta', 'text', 'done']);
-    expect(received[1]).toEqual({ event: 'text', data: { delta: '你好' } });
+  });
+
+  it('同时兼容 LF 分隔符与无 event 名的注释帧', async () => {
+    const source = ': ping\n\nevent: text\ndata: {"delta":"ok"}\n\n';
+    expect(await collect(source)).toEqual([{ event: 'text', data: { delta: 'ok' } }]);
+  });
+
+  it('流末尾缺少空行时仍派发最后一帧', async () => {
+    const source = 'event: text\r\ndata: {"delta":"末尾"}';
+    expect(await collect(source)).toEqual([{ event: 'text', data: { delta: '末尾' } }]);
   });
 
   it('非 2xx 响应转为可读错误', async () => {

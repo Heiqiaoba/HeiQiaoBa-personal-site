@@ -72,17 +72,41 @@ export type AgentEvent =
         displayName: string;
         reason?: string;
         args: Record<string, unknown>;
+        /** 确认令牌剩余有效期（毫秒），避免客户端时钟偏差影响倒计时 */
+        expiresInMs?: number;
       };
     }
   | { event: 'done'; data: { awaitingConfirm: boolean; cancelled?: boolean } }
   | { event: 'error'; data: { message: string } };
 
-function parseChunk(chunk: string): AgentEvent | null {
-  const event = chunk.match(/^event: (.+)$/m)?.[1];
-  const data = chunk.match(/^data: (.+)$/m)?.[1];
-  if (!event || !data) return null;
+const EVENT_NAMES = new Set([
+  'meta',
+  'text',
+  'tool_start',
+  'tool_result',
+  'confirm_required',
+  'done',
+  'error',
+]);
+
+/**
+ * 解析单个 SSE 帧：按 SSE 规范忽略注释/空行，多行 data 以 \n 拼接，
+ * 行尾兼容 \r\n 与 \n（帧分隔符由调用方正则识别）。
+ */
+function parseFrame(frame: string): AgentEvent | null {
+  let event = 'message';
+  const dataLines: string[] = [];
+  for (const line of frame.split(/\r\n|\r|\n/)) {
+    if (!line || line.startsWith(':')) continue;
+    const colon = line.indexOf(':');
+    const field = colon === -1 ? line : line.slice(0, colon);
+    const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
+    if (field === 'event') event = value;
+    else if (field === 'data') dataLines.push(value);
+  }
+  if (dataLines.length === 0 || !EVENT_NAMES.has(event)) return null;
   try {
-    return { event, data: JSON.parse(data) } as AgentEvent;
+    return { event, data: JSON.parse(dataLines.join('\n')) } as AgentEvent;
   } catch {
     return null;
   }
@@ -124,18 +148,35 @@ export async function streamAgentChat(
   if (!reader) throw new Error('当前浏览器不支持流式响应');
   const decoder = new TextDecoder();
   let buffer = '';
+  let pendingCR = '';
+  const consume = (text: string) => {
+    buffer += text.replace(/\r\n|\r/g, '\n');
+    let sep = buffer.indexOf('\n\n');
+    while (sep !== -1) {
+      const parsed = parseFrame(buffer.slice(0, sep));
+      if (parsed) onEvent(parsed);
+      buffer = buffer.slice(sep + 2);
+      sep = buffer.indexOf('\n\n');
+    }
+  };
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sep = buffer.indexOf('\n\n');
-      while (sep !== -1) {
-        const parsed = parseChunk(buffer.slice(0, sep));
-        if (parsed) onEvent(parsed);
-        buffer = buffer.slice(sep + 2);
-        sep = buffer.indexOf('\n\n');
+      // 末尾单个 \r 可能是跨分块拆开的 \r\n 前半，留到下一块再归一化
+      let chunk = pendingCR + decoder.decode(value, { stream: true });
+      pendingCR = '';
+      if (chunk.endsWith('\r')) {
+        pendingCR = '\r';
+        chunk = chunk.slice(0, -1);
       }
+      consume(chunk);
+    }
+    consume(pendingCR);
+    // 流末尾未以空行结束的最后一帧也应派发
+    if (buffer.trim()) {
+      const parsed = parseFrame(buffer);
+      if (parsed) onEvent(parsed);
     }
   } finally {
     reader.releaseLock();
