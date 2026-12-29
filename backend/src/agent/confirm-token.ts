@@ -2,7 +2,7 @@
  * 写操作确认令牌：HMAC-SHA256 签名，绑定用户、会话、工具调用、参数摘要与过期时间。
  *
  * 密钥从 BETTER_AUTH_SECRET 派生并加固定域分隔标签，不新增必填环境变量；
- * 令牌只是一段无状态凭证，一次性消费由路由层的 pendingConfirms 保证。
+ * 令牌只是一段无状态凭证，一次性消费与过期台账由 AgentConversation 深模块保证。
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env.js';
@@ -32,7 +32,10 @@ export function signConfirmToken(payload: ConfirmTokenPayload): string {
   return `${body}.${sign(body).toString('base64url')}`;
 }
 
-export function verifyConfirmToken(token: string): ConfirmTokenPayload | null {
+export function verifyConfirmToken(
+  token: string,
+  now: number = Date.now(),
+): ConfirmTokenPayload | null {
   const [body, signature] = token.split('.');
   if (!body || !signature) return null;
   const expected = sign(body);
@@ -54,7 +57,7 @@ export function verifyConfirmToken(token: string): ConfirmTokenPayload | null {
       typeof payload.toolName !== 'string' ||
       typeof payload.argsHash !== 'string' ||
       typeof payload.exp !== 'number' ||
-      Date.now() > payload.exp
+      now > payload.exp
     ) {
       return null;
     }

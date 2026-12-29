@@ -12,7 +12,7 @@
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { hashConfirmArgs, signConfirmToken, verifyConfirmToken } from '../agent/confirm-token.js';
+import { type PendingConfirm, createAgentConversation } from '../agent/conversation.js';
 import { type ToolExecutionResult, executeToolCall } from '../agent/executor.js';
 import {
   type HistoryMessage,
@@ -60,75 +60,7 @@ const chatBodySchema = z.discriminatedUnion('kind', [
 
 type ChatBody = z.infer<typeof chatBodySchema>;
 
-type ChatSession = {
-  id: string;
-  userId: string;
-  history: HistoryMessage[];
-  createdAt: number;
-  updatedAt: number;
-};
-
-type PendingConfirm = {
-  token: string;
-  sessionId: string;
-  userId: string;
-  toolCallId: string;
-  toolName: string;
-  args: Record<string, unknown>;
-  clientMessageId?: string;
-  expiresAt: number;
-};
-
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const CONFIRM_TTL_MS = 5 * 60 * 1000;
 const MAX_STEPS = 4;
-const MAX_HISTORY = 30;
-const MAX_SESSIONS = 200;
-
-const sessions = new Map<string, ChatSession>();
-const pendingConfirms = new Map<string, PendingConfirm>();
-
-function prune() {
-  const now = Date.now();
-  for (const [id, s] of sessions) if (now - s.updatedAt > SESSION_TTL_MS) sessions.delete(id);
-  for (const [token, p] of pendingConfirms) if (now > p.expiresAt) pendingConfirms.delete(token);
-  if (sessions.size > MAX_SESSIONS) {
-    const oldest = [...sessions.values()]
-      .sort((a, b) => a.updatedAt - b.updatedAt)
-      .slice(0, sessions.size - MAX_SESSIONS);
-    for (const s of oldest) sessions.delete(s.id);
-  }
-}
-
-function getSession(id: string, userId: string): ChatSession | undefined {
-  prune();
-  const session = sessions.get(id);
-  if (!session || session.userId !== userId) return undefined;
-  session.updatedAt = Date.now();
-  return session;
-}
-
-function ensureSession(id: string, userId: string, seedHistory?: HistoryMessage[]): ChatSession {
-  const existing = getSession(id, userId);
-  if (existing) return existing;
-  const created: ChatSession = {
-    id,
-    userId,
-    history: (seedHistory ?? []).slice(-MAX_HISTORY),
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  sessions.set(id, created);
-  return created;
-}
-
-function appendHistory(session: ChatSession, messages: HistoryMessage[]) {
-  session.history.push(...messages);
-  if (session.history.length > MAX_HISTORY) {
-    session.history = session.history.slice(-MAX_HISTORY);
-  }
-  session.updatedAt = Date.now();
-}
 
 type Sse = {
   send(event: string, data: unknown): void;
@@ -207,6 +139,8 @@ function toolResultEvent(exec: ToolExecutionResult, toolStarts: Map<string, numb
 }
 
 export async function agentRoutes(app: FastifyInstance) {
+  // 每个 Fastify 实例独享会话与确认台账，避免测试间共享模块级单例
+  const conversation = createAgentConversation();
   app.post(
     '/api/v1/agent/chat',
     {
@@ -223,60 +157,34 @@ export async function agentRoutes(app: FastifyInstance) {
       const auth = getAuth(req);
       const specs = await toolsForUser(auth, hasPermission);
       const modelTools = toModelTools(specs);
-      const sessionId =
-        body.kind === 'message' ? (body.sessionId ?? crypto.randomUUID()) : body.sessionId;
-
       // 确认类请求在开启 SSE 前完成校验，错误仍由全局 errorHandler 返回 JSON
-      let pending: PendingConfirm | undefined;
-      const existingSession = getSession(sessionId, auth.userId);
-      let resumed = false;
       const incomingHistory = 'history' in body ? body.history : undefined;
-      if (body.kind !== 'message' && !existingSession) {
-        if (!incomingHistory?.length) {
-          throw Errors.badRequest('会话不存在或已过期，请重新开始对话');
-        }
-        resumed = true;
+      const begun = conversation.beginTurn({
+        userId: auth.userId,
+        sessionId: body.sessionId,
+        kind: body.kind,
+        history: incomingHistory,
+      });
+      if (!begun.ok) {
+        throw Errors.badRequest(
+          begun.reason === 'session_conflict'
+            ? '会话不存在或无权访问，请重新开始对话'
+            : '会话不存在或已过期，请重新开始对话',
+        );
       }
-      if (body.kind !== 'confirm' && body.sessionId && !existingSession) {
-        // 任何携带 sessionId 的回合都不得覆盖其他用户的同名会话（含 regenerate）
-        if (sessions.has(sessionId)) {
-          throw Errors.badRequest('会话不存在或无权访问，请重新开始对话');
-        }
-        // 进程重启或超过 24h TTL 后，仅在客户端显式携带历史时允许重建会话
-        if (!incomingHistory?.length) {
-          throw Errors.badRequest('会话不存在或已过期，请重新开始对话');
-        }
-        resumed = true;
-      }
+      const { session, resumed } = begun;
+      const sessionId = session.id;
+      let pending: PendingConfirm | undefined;
       if (body.kind === 'confirm') {
-        const candidate = pendingConfirms.get(body.confirmToken);
-        const payload = verifyConfirmToken(body.confirmToken);
-        if (
-          !candidate ||
-          !payload ||
-          candidate.userId !== auth.userId ||
-          candidate.sessionId !== sessionId ||
-          candidate.toolCallId !== payload.toolCallId ||
-          candidate.toolName !== payload.toolName ||
-          candidate.clientMessageId !== body.clientMessageId ||
-          payload.userId !== auth.userId ||
-          payload.sessionId !== sessionId ||
-          payload.clientMessageId !== body.clientMessageId ||
-          payload.argsHash !== hashConfirmArgs(candidate.args) ||
-          Date.now() > candidate.expiresAt
-        ) {
-          throw Errors.badRequest('确认令牌无效或已过期');
-        }
-        // 全部校验通过后才一次性消费，避免越权请求删掉合法用户的令牌
-        pendingConfirms.delete(body.confirmToken);
-        pending = candidate;
+        const consumed = conversation.consumeConfirm({
+          userId: auth.userId,
+          sessionId,
+          confirmToken: body.confirmToken,
+          clientMessageId: body.clientMessageId,
+        });
+        if (!consumed.ok) throw Errors.badRequest('确认令牌无效或已过期');
+        pending = consumed.pending;
       }
-
-      const session = ensureSession(
-        sessionId,
-        auth.userId,
-        body.kind === 'message' || body.kind === 'regenerate' ? incomingHistory : undefined,
-      );
       const mock = !isRealLlmEnabled();
       const model = mock ? 'mock-model' : (process.env.LLM_MODEL ?? 'deepseek-chat');
       const sse = createSse(reply);
@@ -329,7 +237,7 @@ export async function agentRoutes(app: FastifyInstance) {
               result: exec.result,
               ok: exec.ok,
             });
-            appendHistory(session, [
+            conversation.appendHistory(session, [
               {
                 role: 'assistant',
                 content: `[tool:${exec.name}] ${exec.ok ? 'ok' : 'error'} ${exec.result.slice(0, 300)}`,
@@ -343,18 +251,10 @@ export async function agentRoutes(app: FastifyInstance) {
             return;
           }
         } else if (body.kind === 'message') {
-          appendHistory(session, [{ role: 'user', content: body.message }]);
+          conversation.appendHistory(session, [{ role: 'user', content: body.message }]);
         } else if (body.kind === 'regenerate') {
           // 回退上一轮助手的最终回复与工具摘要，避免重复回答或沿用陈旧观察；保留用户提问
-          while (
-            session.history.length > 0 &&
-            session.history.at(-1)?.role === 'assistant' &&
-            session.history.at(-1)?.content
-          ) {
-            session.history.pop();
-          }
-          userMessage =
-            [...session.history].reverse().find((m) => m.role === 'user')?.content ?? '';
+          userMessage = conversation.rollbackAssistantHistory(session);
         }
 
         // ---- 模型循环：最多 MAX_STEPS 步，遇到需确认工具立即挂起 ----
@@ -374,7 +274,7 @@ export async function agentRoutes(app: FastifyInstance) {
             emitText(sse, stepResult.text);
           }
           if (stepResult.text) {
-            appendHistory(session, [{ role: 'assistant', content: stepResult.text }]);
+            conversation.appendHistory(session, [{ role: 'assistant', content: stepResult.text }]);
           }
 
           if (stepResult.toolCalls.length === 0) break;
@@ -396,43 +296,30 @@ export async function agentRoutes(app: FastifyInstance) {
               continue;
             }
             if (spec.requireConfirm) {
-              const expiresAt = Date.now() + CONFIRM_TTL_MS;
-              const token = signConfirmToken({
+              const issued = conversation.issueConfirm({
                 userId: auth.userId,
                 sessionId,
-                toolCallId: call.id,
-                toolName: call.name,
-                clientMessageId: body.kind === 'message' ? body.clientMessageId : undefined,
-                argsHash: hashConfirmArgs(call.args),
-                exp: expiresAt,
-              });
-              const record: PendingConfirm = {
-                token,
-                sessionId,
-                userId: auth.userId,
                 toolCallId: call.id,
                 toolName: call.name,
                 args: call.args,
                 clientMessageId: body.kind === 'message' ? body.clientMessageId : undefined,
-                expiresAt,
-              };
-              pendingConfirms.set(token, record);
+              });
               sse.send(
                 'tool_start',
                 toolStartEvent(call.id, call.name, call.args, toolStarts, {
-                  token,
+                  token: issued.token,
                   reason: spec.confirmReason,
                 }),
               );
               sse.send('confirm_required', {
-                confirmToken: token,
+                confirmToken: issued.token,
                 toolCallId: call.id,
                 name: call.name,
                 displayName: spec.displayName,
                 reason: spec.confirmReason,
                 args: call.args,
                 // 下发剩余有效期而非固定 TTL，避免客户端倒计时与服务端 exp 不一致
-                expiresInMs: Math.max(0, expiresAt - Date.now()),
+                expiresInMs: issued.expiresInMs,
                 clientMessageId: body.kind === 'message' ? body.clientMessageId : undefined,
               });
               awaitingConfirm = true;
@@ -458,7 +345,7 @@ export async function agentRoutes(app: FastifyInstance) {
 
           if (awaitingConfirm) break;
           if (observations.length === 0) break;
-          appendHistory(session, [
+          conversation.appendHistory(session, [
             {
               role: 'assistant',
               content: observations
