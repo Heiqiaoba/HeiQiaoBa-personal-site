@@ -67,6 +67,7 @@ type PendingConfirm = {
   displayName: string;
   reason?: string;
   args: Record<string, unknown>;
+  expiresAt: number;
 };
 
 type ChatMessage = {
@@ -92,6 +93,7 @@ const MAX_STORED_CONVERSATIONS = 30;
 const MAX_BACKEND_HISTORY = 30;
 const QUICK_PROMPTS = ['查询已发布文章', '查询草稿', '查询标签', '查询站点配置'];
 const DAY_MS = 24 * 60 * 60 * 1000;
+const CONFIRM_TTL_MS = 5 * 60 * 1000;
 
 const uid = () => crypto.randomUUID();
 
@@ -106,6 +108,12 @@ function formatDuration(ms?: number): string {
 
 function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatCountdown(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(seconds / 60);
+  return `${String(mins).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function groupSessions(list: Conversation[]) {
@@ -164,12 +172,14 @@ export function AgentChatWidget() {
   const [showTools, setShowTools] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
   const [toolExpanded, setToolExpanded] = useState<Record<string, boolean>>({});
+  const [now, setNow] = useState(() => Date.now());
   const abortRef = useRef<AbortController | undefined>(undefined);
   const listRef = useRef<HTMLDivElement | null>(null);
   const toolSideEffectsRef = useRef<Map<string, AgentToolSideEffect>>(new Map());
 
   const active = conversations.find((c) => c.id === activeId);
   const messages = active?.messages ?? [];
+  const hasPendingConfirm = messages.some((m) => m.pendingConfirm);
   const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
   const lastStreamedTextLen = messages.at(-1)?.text.length ?? 0;
   const lastToolCount = messages.at(-1)?.toolSteps.length ?? 0;
@@ -216,6 +226,13 @@ export function AgentChatWidget() {
   }, [conversations, storageKey, loadedKey]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (!hasPendingConfirm) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasPendingConfirm]);
 
   const patchConversation = (convId: string, updater: (c: Conversation) => Conversation) => {
     setConversations((prev) =>
@@ -294,6 +311,7 @@ export function AgentChatWidget() {
             displayName: event.data.displayName,
             reason: event.data.reason,
             args: event.data.args,
+            expiresAt: Date.now() + (event.data.expiresInMs ?? CONFIRM_TTL_MS),
           },
         }));
         break;
@@ -482,6 +500,11 @@ export function AgentChatWidget() {
   const handleConfirm = (messageId: string, pending: PendingConfirm, approved: boolean) => {
     const convId = activeId;
     if (busy || !convId) return;
+    if (pending.expiresAt <= Date.now()) {
+      patchMessage(convId, messageId, (m) => ({ ...m, pendingConfirm: undefined }));
+      if (approved) message.warning('确认已过期，请重新发起请求');
+      return;
+    }
     patchMessage(convId, messageId, (m) => ({ ...m, pendingConfirm: undefined }));
     track('agent_action', { action: approved ? 'confirm' : 'cancel', tool: pending.name });
     void runTurn(
@@ -711,6 +734,11 @@ export function AgentChatWidget() {
                           >
                             <div className="agent-chat-confirm-title">
                               <WarningOutlined /> 需要确认后执行
+                              <span className="agent-chat-confirm-expiry">
+                                {pending.expiresAt > now
+                                  ? `剩余 ${formatCountdown(pending.expiresAt - now)}`
+                                  : '确认已过期，请重新发起请求'}
+                              </span>
                             </div>
                             <div className="agent-chat-confirm-name">{pending.displayName}</div>
                             {pending.reason && (
@@ -729,7 +757,7 @@ export function AgentChatWidget() {
                                 size="small"
                                 type="primary"
                                 danger={pending.name.includes('delete')}
-                                disabled={busy}
+                                disabled={busy || pending.expiresAt <= now}
                                 onClick={() => handleConfirm(msg.id, pending, true)}
                               >
                                 确认执行

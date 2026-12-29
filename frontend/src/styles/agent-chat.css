@@ -543,6 +543,14 @@
   color: #cf1322;
 }
 
+.agent-chat-confirm-expiry {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 400;
+  color: #8c8c8c;
+  font-variant-numeric: tabular-nums;
+}
+
 .agent-chat-confirm-name {
   font-weight: 600;
   margin-top: 2px;
