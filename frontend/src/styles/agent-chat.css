@@ -1,39 +1,157 @@
 /* 管理员专属 Agent 浮窗样式：独立命名空间，避免影响博客前台主题 */
 .agent-chat-root {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  left: var(--fab-x, 24px);
+  top: var(--fab-y, 24px);
   z-index: 1200;
   font-family: inherit;
   --agent-brand: var(--brand, #1772b4);
   --agent-brand-soft: var(--brand-soft, #e8f1f8);
+  --fab-size: 56px;
+  transition: left 0.42s cubic-bezier(0.22, 1.25, 0.36, 1), top 0.42s
+    cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.agent-chat-root.dragging {
+  transition: none;
 }
 
 .agent-chat-fab {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  border: none;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 28%);
   border-radius: 50%;
-  background: var(--agent-brand);
+  background: radial-gradient(circle at 32% 26%, #2c376d 0%, #141932 60%, #090c1b 100%);
   color: #fff;
-  font-size: 22px;
-  cursor: pointer;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 1px rgb(99 102 241 / 32%), 0 10px 30px rgb(15 23 60 / 45%), 0 0 24px
+    rgb(56 189 248 / 30%);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.agent-chat-fab::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #38f8ff, #a78bfa, #f472b6, #38f8ff);
+  filter: blur(4px);
+  opacity: 0.75;
+  animation: agent-fab-border-spin 6s linear infinite;
+}
+
+.agent-chat-fab-glow {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: inset 0 0 14px rgb(56 189 248 / 24%);
 }
 
 .agent-chat-fab:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 26px rgb(0 0 0 / 26%);
+  transform: scale(1.08);
+  box-shadow: 0 0 0 1px rgb(56 189 248 / 55%), 0 14px 36px rgb(15 23 60 / 55%), 0 0 34px
+    rgb(168 85 247 / 45%);
+}
+
+.agent-chat-fab.open {
+  box-shadow: 0 0 0 2px rgb(56 189 248 / 65%), 0 10px 34px rgb(15 23 60 / 50%), 0 0 36px
+    rgb(56 189 248 / 45%);
+}
+
+.agent-chat-fab.dragging {
+  cursor: grabbing;
+  transform: scale(1.12);
+}
+
+.agent-core-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.agent-core-halo {
+  animation: agent-core-breathe 3.2s ease-in-out infinite;
+  transform-origin: 32px 32px;
+}
+
+.agent-core-orbit {
+  animation: agent-core-spin 9s linear infinite;
+}
+
+.agent-core-orbit-reverse {
+  animation: agent-core-spin 7s linear infinite reverse;
+}
+
+.agent-core-pulse {
+  animation: agent-core-pulse 2.8s ease-in-out infinite;
+}
+
+.agent-chat-fab:hover .agent-core-orbit {
+  animation-duration: 3.6s;
+}
+
+.agent-chat-fab.dragging .agent-core-pulse {
+  animation-duration: 0.9s;
+}
+
+@keyframes agent-fab-border-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes agent-core-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes agent-core-breathe {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.14;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.3;
+  }
+}
+
+@keyframes agent-core-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-chat-fab::before,
+  .agent-core-halo,
+  .agent-core-orbit,
+  .agent-core-orbit-reverse,
+  .agent-core-pulse {
+    animation: none;
+  }
 }
 
 .agent-chat-panel {
-  position: absolute;
-  right: 0;
-  bottom: 64px;
+  position: fixed;
+  left: var(--panel-x, 24px);
+  top: var(--panel-y, 24px);
   display: flex;
   width: min(880px, calc(100vw - 32px));
   height: min(660px, calc(100vh - 120px));
@@ -48,6 +166,8 @@
 .agent-chat-panel.expanded {
   position: fixed;
   inset: 16px;
+  left: 16px;
+  top: 16px;
   width: auto;
   height: auto;
   z-index: 1300;
@@ -713,13 +833,7 @@
 }
 
 @media (max-width: 720px) {
-  .agent-chat-root {
-    right: 12px;
-    bottom: 12px;
-  }
-
   .agent-chat-panel {
-    bottom: 60px;
     width: calc(100vw - 24px);
     height: min(580px, calc(100vh - 90px));
   }

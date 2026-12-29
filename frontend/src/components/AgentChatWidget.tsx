@@ -5,6 +5,19 @@ import {
   streamAgentChat,
 } from '@/api/agent';
 import {
+  FAB_MARGIN,
+  FAB_SIZE,
+  type FabPosition,
+  type Viewport,
+  clampDragPosition,
+  loadStoredFabPosition,
+  panelAnchor,
+  positionFromStored,
+  resolveFabPosition,
+  saveStoredFabPosition,
+  toStoredFabPosition,
+} from '@/lib/agent-fab-position';
+import {
   agentConversationsKey,
   loadAgentConversations,
   saveAgentConversations,
@@ -44,7 +57,16 @@ import { Button, Input, Tag, Tooltip, message } from 'antd';
  * 会话保存在 localStorage，每次请求携带历史摘要，后端重启后也能续聊。
  * 写工具执行前展示确认卡片，用户点「确认执行」后才发出 confirm 请求。
  */
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AgentCoreIcon } from './AgentCoreIcon';
 import { MarkdownView } from './MarkdownView';
 import '@/styles/agent-chat.css';
 
@@ -114,6 +136,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CONFIRM_TTL_MS = 5 * 60 * 1000;
 
 const uid = () => crypto.randomUUID();
+const getViewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
 
 function formatArgs(args: Record<string, unknown>): Array<[string, string]> {
   return Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]);
@@ -194,9 +217,24 @@ export function AgentChatWidget() {
   const [sessionSearch, setSessionSearch] = useState('');
   const [toolExpanded, setToolExpanded] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(() => Date.now());
+  const [fab, setFab] = useState<FabPosition>(() =>
+    positionFromStored(loadStoredFabPosition(), getViewport()),
+  );
+  const [dragging, setDragging] = useState(false);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const listRef = useRef<HTMLDivElement | null>(null);
   const toolSideEffectsRef = useRef<Map<string, AgentToolSideEffect>>(new Map());
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressFabClickRef = useRef(false);
+  const fabRef = useRef(fab);
+  fabRef.current = fab;
+  const viewportRef = useRef<Viewport>(getViewport());
 
   const active = conversations.find((c) => c.id === activeId);
   const messages = active?.messages ?? [];
@@ -258,6 +296,100 @@ export function AgentChatWidget() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [hasPendingConfirm]);
+
+  // 悬浮球全局拖拽：指针离开按钮后仍跟随，松手按最近一侧吸附并持久化
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (
+        !drag ||
+        !Number.isFinite(e.clientX) ||
+        !Number.isFinite(e.clientY) ||
+        !Number.isFinite(drag.startX) ||
+        !Number.isFinite(drag.startY)
+      ) {
+        return;
+      }
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      drag.moved = true;
+      setDragging(true);
+      const viewport = getViewport();
+      viewportRef.current = viewport;
+      setFab((prev) => ({
+        ...prev,
+        ...clampDragPosition(drag.originX + dx, drag.originY + dy, viewport),
+      }));
+    };
+    const onUp = () => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      dragRef.current = null;
+      if (!drag.moved) return;
+      suppressFabClickRef.current = true;
+      setDragging(false);
+      const viewport = getViewport();
+      setFab((prev) => {
+        const snapped = resolveFabPosition(prev.x, prev.y, viewport);
+        saveStoredFabPosition(toStoredFabPosition(snapped, viewport));
+        return snapped;
+      });
+    };
+    const onResize = () => {
+      const viewport = getViewport();
+      const next = positionFromStored(
+        toStoredFabPosition(fabRef.current, viewportRef.current),
+        viewport,
+      );
+      viewportRef.current = viewport;
+      setFab(next);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  const onFabPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: fab.x,
+      originY: fab.y,
+      moved: false,
+    };
+    suppressFabClickRef.current = false;
+  };
+
+  const onFabClick = () => {
+    if (suppressFabClickRef.current) {
+      suppressFabClickRef.current = false;
+      return;
+    }
+    setOpen((v) => !v);
+  };
+
+  const panelPlacement = useMemo(() => {
+    const viewport = getViewport();
+    const width = Math.min(880, viewport.width - 32);
+    const height = Math.min(660, viewport.height - 120);
+    return panelAnchor(fab, viewport, width, height, FAB_SIZE, 12, FAB_MARGIN);
+  }, [fab]);
+
+  const rootStyle = {
+    '--fab-x': `${fab.x}px`,
+    '--fab-y': `${fab.y}px`,
+    '--panel-x': `${panelPlacement.x}px`,
+    '--panel-y': `${panelPlacement.y}px`,
+  } as CSSProperties;
 
   const patchConversation = (convId: string, updater: (c: Conversation) => Conversation) => {
     setConversations((prev) =>
@@ -594,7 +726,7 @@ export function AgentChatWidget() {
   };
 
   return (
-    <div className="agent-chat-root">
+    <div className={`agent-chat-root${dragging ? ' dragging' : ''}`} style={rootStyle}>
       {open && (
         <section
           className={`agent-chat-panel${sidebarCollapsed ? ' sidebar-collapsed' : ''}${expanded ? ' expanded' : ''}${sidebarOpen ? ' drawer-open' : ''}`}
@@ -667,7 +799,7 @@ export function AgentChatWidget() {
             <header className="agent-chat-header">
               <div className="agent-chat-title">
                 <span className="agent-chat-header-logo">
-                  <RobotOutlined />
+                  <AgentCoreIcon compact />
                 </span>
                 <span>管理员助手</span>
                 <Tag color={isMock ? 'orange' : 'blue'} className="agent-chat-model-tag">
@@ -706,7 +838,7 @@ export function AgentChatWidget() {
               {messages.length === 0 ? (
                 <div className="agent-chat-empty">
                   <div className="agent-chat-welcome-icon">
-                    <RobotOutlined />
+                    <AgentCoreIcon compact />
                   </div>
                   <p>你好，我是博客管理员助手</p>
                   <p className="agent-chat-hint">
@@ -975,14 +1107,23 @@ export function AgentChatWidget() {
       )}
 
       {!expanded && (
-        <Tooltip title={open ? '收起管理员助手' : '打开管理员助手'} placement="left">
+        <Tooltip
+          title={
+            dragging ? undefined : open ? '收起管理员助手（可拖拽）' : '打开管理员助手（可拖拽）'
+          }
+          placement={fab.side === 'left' ? 'right' : 'left'}
+          open={dragging ? false : undefined}
+        >
           <button
             type="button"
-            className="agent-chat-fab"
+            className={`agent-chat-fab${dragging ? ' dragging' : ''}${open ? ' open' : ''}`}
             aria-label="管理员助手"
-            onClick={() => setOpen((v) => !v)}
+            title="拖拽可贴边，点击打开助手"
+            onPointerDown={onFabPointerDown}
+            onClick={onFabClick}
           >
-            <RobotOutlined />
+            <AgentCoreIcon />
+            <span className="agent-chat-fab-glow" aria-hidden="true" />
           </button>
         </Tooltip>
       )}
