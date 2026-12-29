@@ -67,6 +67,60 @@ export function setUnauthorizedHandler(handler: (() => void) | undefined) {
   onUnauthorized = handler;
 }
 
+/** 供非 axios 请求（如 SSE fetch）复用同一条 401 信号通路 */
+export function notifyUnauthorized() {
+  onUnauthorized?.();
+}
+
+/**
+ * 两条通路（axios / fetch SSE）共享的 HTTP 错误归一化：唤醒、ApiError 构造、
+ * 脱敏埋点与 401 处理器都集中在此，避免策略漂移。
+ */
+function normalizeApiError(
+  status: number,
+  body: ErrorBody,
+  requestId: string | undefined,
+  method: string,
+  path: string,
+): ApiError {
+  // 只有「后端没起来」类错误才触发唤醒：502/503/504（Render 冷启动时网关返回的
+  // Bad/Unavailable Gateway）。500 是后端活着但自身报错，不该误报成「正在唤醒」。
+  if (status === 502 || status === 503 || status === 504) backendWake.notifyApiFailure();
+  const error = new ApiError({
+    status,
+    code: body.error?.code ?? 'HTTP_ERROR',
+    message: body.error?.message ?? `请求失败 (${status})`,
+    requestId,
+    details: body.error?.details,
+  });
+  // 埋点只记录 HTTP 方法、状态码与脱敏后的路径（去 query、截断长度），绝不携带请求体或敏感参数
+  telemetry.track('api_error', {
+    method,
+    status,
+    code: error.code,
+    path: (path.split('?')[0] ?? '').slice(0, 200),
+  });
+  // 会话过期（401）：只通知外部处理器（ApiAuthSync 注入），不在此处硬编码路由跳转
+  if (status === 401) notifyUnauthorized();
+  return error;
+}
+
+/**
+ * 将 fetch 的非 2xx 响应归一化为同一个 ApiError，并与 axios 通路共享策略。
+ */
+export async function apiErrorFromResponse(response: Response, path: string): Promise<ApiError> {
+  // 响应体可能是 "null" / JSON 数组等非 ErrorBody 内容，需归一化后再读字段
+  const parsed: unknown = await response.json().catch(() => null);
+  const body: ErrorBody = parsed && typeof parsed === 'object' ? (parsed as ErrorBody) : {};
+  return normalizeApiError(
+    response.status,
+    body,
+    body.requestId ?? response.headers.get('x-request-id') ?? undefined,
+    'POST',
+    path,
+  );
+}
+
 /**
  * 注入 Bearer token 提供器，供请求拦截器使用。
  * 当前认证走 HttpOnly Cookie，因此默认不设置 token；此处保留扩展点，
@@ -107,28 +161,14 @@ instance.interceptors.response.use(
     if (err.response) {
       const { status, data, headers } = err.response;
       const body = data ?? {};
-      // 只有「后端没起来」类错误才触发唤醒：502/503/504（Render 冷启动时网关返回的
-      // Bad/Unavailable Gateway）。500 是后端活着但自身报错（如应用 bug），
-      // 不该误报成「正在唤醒」——那种错误由页面自己的错误态处理。
-      if (status === 502 || status === 503 || status === 504) backendWake.notifyApiFailure();
-      const error = new ApiError({
-        status,
-        code: body.error?.code ?? 'HTTP_ERROR',
-        message: body.error?.message ?? `请求失败 (${status})`,
-        requestId: body.requestId ?? (headers['x-request-id'] as string | undefined),
-        details: body.error?.details,
-      });
-      // 埋点：记录 API 失败（不记 body/参数，只记方法与状态码）
       const request = err.config;
-      telemetry.track('api_error', {
-        method: (request?.method ?? 'unknown').toUpperCase(),
+      const error = normalizeApiError(
         status,
-        code: error.code,
-        path: ((request?.url ?? '').split('?')[0] ?? '').slice(0, 200),
-      });
-      // 会话过期（401）：只通知外部处理器（ApiAuthSync 注入），不在此处硬编码路由跳转，
-      // 保证 api 层与路由/会话解耦，同时避免每个业务请求各自处理 401。
-      if (status === 401) onUnauthorized?.();
+        body,
+        body.requestId ?? (headers['x-request-id'] as string | undefined),
+        (request?.method ?? 'unknown').toUpperCase(),
+        request?.url ?? '',
+      );
       return Promise.reject(error);
     }
     // 网络错误 / 超时 / 取消：同样打埋点（否则断网/CORS 场景会成为可观测性盲区）
