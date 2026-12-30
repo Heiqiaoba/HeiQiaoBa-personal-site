@@ -25,28 +25,15 @@ import {
 import { useSession } from '@/lib/auth-client';
 import { track } from '@/lib/telemetry';
 import {
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  CloseCircleOutlined,
   CloseOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  DislikeOutlined,
   FullscreenExitOutlined,
   FullscreenOutlined,
-  LikeOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  MessageOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  RobotOutlined,
   SearchOutlined,
   SendOutlined,
   StopOutlined,
   ToolOutlined,
-  UserOutlined,
-  WarningOutlined,
 } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Input, Tag, Tooltip, message } from 'antd';
@@ -67,132 +54,28 @@ import {
   useState,
 } from 'react';
 import { AgentCoreIcon } from './AgentCoreIcon';
-import { MarkdownView } from './MarkdownView';
+import { AgentFab } from './agent-chat/AgentFab';
+import { AgentMessage } from './agent-chat/AgentMessage';
+import { AgentSessionSidebar } from './agent-chat/AgentSessionSidebar';
+import {
+  CONFIRM_TTL_MS,
+  type ChatMessage,
+  type Conversation,
+  DAY_MS,
+  MAX_BACKEND_HISTORY,
+  MAX_STORED_CONVERSATIONS,
+  MAX_STORED_MESSAGE_CHARS,
+  type PendingConfirm,
+  QUICK_PROMPTS,
+  type ToolStep,
+  getViewport,
+  groupSessions,
+  historyFrom,
+  makeConversation,
+  normalizeConversations,
+  uid,
+} from './agent-chat/model';
 import '@/styles/agent-chat.css';
-
-type ToolStep = {
-  toolCallId: string;
-  name: string;
-  displayName: string;
-  args: Record<string, unknown>;
-  status: 'running' | 'success' | 'error' | 'cancelled';
-  result?: string;
-  sideEffect?: 'read' | 'write' | 'destructive';
-  startedAt?: number;
-  durationMs?: number;
-};
-
-type PendingConfirm = {
-  token: string;
-  toolCallId: string;
-  name: string;
-  displayName: string;
-  reason?: string;
-  args: Record<string, unknown>;
-  /** 触发本次确认的用户消息 ID，与服务端 clientMessageId 绑定 */
-  clientMessageId?: string;
-  expiresAt: number;
-};
-
-type ChatMessage = {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  createdAt: number;
-  toolSteps: ToolStep[];
-  pendingConfirm?: PendingConfirm;
-  feedback?: 'up' | 'down';
-  error?: string;
-  streaming?: boolean;
-};
-
-/**
- * 持久层只存 role/text；恢复时补齐 UI 所需的空 toolSteps 并清除不可复用的待确认令牌。
- * 必须在 useState 初始化阶段就调用：同步拿到登录态时不会出现异步归一化空窗。
- */
-function normalizeConversations(raw: Conversation[]): Conversation[] {
-  return raw.map((c) => ({
-    ...c,
-    messages: (Array.isArray(c.messages) ? c.messages : []).map((m) => ({
-      ...m,
-      toolSteps: Array.isArray(m.toolSteps) ? m.toolSteps : [],
-      pendingConfirm: undefined,
-    })),
-  }));
-}
-
-type Conversation = {
-  id: string;
-  title: string;
-  updatedAt: number;
-  messages: ChatMessage[];
-};
-
-const MAX_STORED_CONVERSATIONS = 20;
-const MAX_BACKEND_HISTORY = 20;
-const MAX_STORED_MESSAGE_CHARS = 8000;
-const QUICK_PROMPTS = ['查询已发布文章', '查询草稿', '查询标签', '查询站点配置'];
-const DAY_MS = 24 * 60 * 60 * 1000;
-const CONFIRM_TTL_MS = 5 * 60 * 1000;
-
-const uid = () => crypto.randomUUID();
-const getViewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
-
-function formatArgs(args: Record<string, unknown>): Array<[string, string]> {
-  return Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]);
-}
-
-function formatDuration(ms?: number): string {
-  if (ms === undefined) return '';
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatCountdown(ms: number): string {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  const mins = Math.floor(seconds / 60);
-  return `${String(mins).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-function groupSessions(list: Conversation[]) {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const groups = [
-    { label: '今天', items: [] as Conversation[] },
-    { label: '昨天', items: [] as Conversation[] },
-    { label: '近 7 天', items: [] as Conversation[] },
-    { label: '更早', items: [] as Conversation[] },
-  ];
-  for (const c of [...list].sort((a, b) => b.updatedAt - a.updatedAt)) {
-    const bucket =
-      c.updatedAt >= startOfToday
-        ? groups[0]
-        : c.updatedAt >= startOfToday - DAY_MS
-          ? groups[1]
-          : c.updatedAt >= startOfToday - 7 * DAY_MS
-            ? groups[2]
-            : groups[3];
-    if (bucket) bucket.items.push(c);
-  }
-  return groups.filter((g) => g.items.length > 0);
-}
-
-function makeConversation(title = '新对话'): Conversation {
-  return { id: uid(), title, updatedAt: Date.now(), messages: [] };
-}
-
-function historyFrom(messages: ChatMessage[]) {
-  return messages
-    .filter((m) => !m.streaming && m.text.trim())
-    .slice(-MAX_BACKEND_HISTORY)
-    .map((m) => ({ role: m.role, content: m.text.slice(0, 4000) }));
-}
 
 export function AgentChatWidget() {
   const queryClient = useQueryClient();
@@ -734,68 +617,19 @@ export function AgentChatWidget() {
           className={`agent-chat-panel${sidebarCollapsed ? ' sidebar-collapsed' : ''}${expanded ? ' expanded' : ''}${sidebarOpen ? ' drawer-open' : ''}`}
           aria-label="管理员助手"
         >
-          <aside className="agent-chat-sidebar">
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              className="agent-chat-new"
-              disabled={busy}
-              onClick={startNewChat}
-            >
-              新对话
-            </Button>
-            <Input
-              size="small"
-              prefix={<SearchOutlined />}
-              placeholder="搜索会话…"
-              value={sessionSearch}
-              onChange={(e) => setSessionSearch(e.target.value)}
-              className="agent-chat-search"
-              allowClear
-            />
-            <div className="agent-chat-session-list">
-              {groupedSessions.map(({ label, items }) => (
-                <div key={label} className="agent-chat-session-group">
-                  <div className="agent-chat-session-group-label">{label}</div>
-                  {items.map((c) => (
-                    <div
-                      key={c.id}
-                      className={`agent-chat-session ${c.id === activeId ? 'active' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="agent-chat-session-title"
-                        disabled={busy}
-                        title={c.title}
-                        onClick={() => {
-                          setActiveId(c.id);
-                          setSidebarOpen(false);
-                        }}
-                      >
-                        <MessageOutlined />
-                        <span>{c.title}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="agent-chat-session-del"
-                        title="删除对话"
-                        disabled={busy}
-                        onClick={() => deleteConversation(c.id)}
-                      >
-                        <DeleteOutlined />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ))}
-              {groupedSessions.length === 0 && (
-                <div className="agent-chat-session-empty">
-                  {sessionSearch ? '没有匹配的会话' : '暂无会话，点「新对话」开始'}
-                </div>
-              )}
-            </div>
-            <div className="agent-chat-sidebar-foot">会话保存在本机浏览器</div>
-          </aside>
+          <AgentSessionSidebar
+            groupedSessions={groupedSessions}
+            activeId={activeId}
+            busy={busy}
+            sessionSearch={sessionSearch}
+            onSearchChange={setSessionSearch}
+            onNewChat={startNewChat}
+            onSelect={(id) => {
+              setActiveId(id);
+              setSidebarOpen(false);
+            }}
+            onDelete={deleteConversation}
+          />
 
           <div className="agent-chat-main">
             <header className="agent-chat-header">
@@ -857,180 +691,24 @@ export function AgentChatWidget() {
                   </div>
                 </div>
               ) : (
-                messages.map((msg) => {
-                  const pending = msg.pendingConfirm;
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`agent-chat-msg-row agent-chat-msg-row-${msg.role}`}
-                    >
-                      <div
-                        className={`agent-chat-avatar agent-chat-avatar-${msg.role}`}
-                        aria-hidden="true"
-                      >
-                        {msg.role === 'user' ? <UserOutlined /> : <RobotOutlined />}
-                      </div>
-                      <div className={`agent-chat-msg agent-chat-msg-${msg.role}`}>
-                        <div className="agent-chat-msg-meta">
-                          <span>{msg.role === 'user' ? '我' : '管理员助手'}</span>
-                          <span className="agent-chat-msg-time">
-                            {formatTime(msg.createdAt ?? active?.updatedAt ?? Date.now())}
-                          </span>
-                        </div>
-
-                        {msg.toolSteps.map((step) => (
-                          <details
-                            key={step.toolCallId}
-                            className="agent-chat-tool"
-                            open={toolExpanded[step.toolCallId] ?? step.status === 'running'}
-                            onToggle={(e) => {
-                              // React 会在事件派发后把合成事件的 currentTarget 置空，
-                              // 批量更新时延后执行的 updater 读到的是 null，必须先取值
-                              const isOpen = e.currentTarget.open;
-                              setToolExpanded((prev) => ({
-                                ...prev,
-                                [step.toolCallId]: isOpen,
-                              }));
-                            }}
-                          >
-                            <summary>
-                              <span className={`agent-chat-dot agent-chat-dot-${step.status}`} />
-                              <span className="agent-chat-tool-name">{step.displayName}</span>
-                              {formatDuration(step.durationMs) && (
-                                <span className="agent-chat-tool-duration">
-                                  <ClockCircleOutlined /> {formatDuration(step.durationMs)}
-                                </span>
-                              )}
-                              <span className="agent-chat-tool-status">
-                                {step.status === 'running'
-                                  ? '执行中'
-                                  : step.status === 'success'
-                                    ? '成功'
-                                    : step.status === 'error'
-                                      ? '失败'
-                                      : '已跳过'}
-                              </span>
-                            </summary>
-                            {step.result && <pre className="agent-chat-pre">{step.result}</pre>}
-                          </details>
-                        ))}
-
-                        {msg.text && (
-                          <div className="agent-chat-text">
-                            <MarkdownView content={msg.text} compact />
-                            {msg.streaming && (
-                              <span className="agent-chat-cursor" aria-hidden="true" />
-                            )}
-                          </div>
-                        )}
-                        {pending && (
-                          <div
-                            className={`agent-chat-confirm${pending.name.includes('delete') ? ' danger' : ''}`}
-                          >
-                            <div className="agent-chat-confirm-title">
-                              <WarningOutlined /> 需要确认后执行
-                              <span className="agent-chat-confirm-expiry">
-                                {pending.expiresAt > now
-                                  ? `剩余 ${formatCountdown(pending.expiresAt - now)}`
-                                  : '确认已过期，请重新发起请求'}
-                              </span>
-                            </div>
-                            <div className="agent-chat-confirm-name">{pending.displayName}</div>
-                            {pending.reason && (
-                              <div className="agent-chat-confirm-reason">{pending.reason}</div>
-                            )}
-                            <dl className="agent-chat-confirm-args">
-                              {formatArgs(pending.args).map(([k, v]) => (
-                                <div key={k}>
-                                  <dt>{k}</dt>
-                                  <dd>{v}</dd>
-                                </div>
-                              ))}
-                            </dl>
-                            <div className="agent-chat-confirm-buttons">
-                              <Button
-                                size="small"
-                                type="primary"
-                                danger={pending.name.includes('delete')}
-                                disabled={busy || pending.expiresAt <= now}
-                                onClick={() => handleConfirm(msg.id, pending, true)}
-                              >
-                                确认执行
-                              </Button>
-                              <Button
-                                size="small"
-                                disabled={busy}
-                                onClick={() => handleConfirm(msg.id, pending, false)}
-                              >
-                                取消
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                        {msg.error && <div className="agent-chat-error">{msg.error}</div>}
-                        {msg.streaming && !msg.text && msg.toolSteps.length === 0 && (
-                          <div className="agent-chat-thinking">
-                            思考中…
-                            <span className="agent-chat-cursor" aria-hidden="true" />
-                          </div>
-                        )}
-                        {msg.role === 'assistant' && !msg.streaming && (
-                          <div className="agent-chat-msg-tools">
-                            {msg.text && (
-                              <Tooltip title="复制">
-                                <button
-                                  type="button"
-                                  className="agent-chat-msg-tool"
-                                  aria-label="复制回复"
-                                  onClick={() => void copyText(msg.text)}
-                                >
-                                  <CopyOutlined />
-                                </button>
-                              </Tooltip>
-                            )}
-                            {msg.id === lastAssistantId && (
-                              <Tooltip title="重新生成">
-                                <button
-                                  type="button"
-                                  className="agent-chat-msg-tool"
-                                  aria-label="重新生成"
-                                  disabled={busy}
-                                  onClick={() => regenerate(msg.id)}
-                                >
-                                  <ReloadOutlined />
-                                </button>
-                              </Tooltip>
-                            )}
-                            <Tooltip title="有帮助">
-                              <button
-                                type="button"
-                                className={`agent-chat-msg-tool${msg.feedback === 'up' ? ' active' : ''}`}
-                                aria-label="有帮助"
-                                onClick={() => setFeedback(msg.id, 'up')}
-                              >
-                                {msg.feedback === 'up' ? <CheckCircleOutlined /> : <LikeOutlined />}
-                              </button>
-                            </Tooltip>
-                            <Tooltip title="没帮助">
-                              <button
-                                type="button"
-                                className={`agent-chat-msg-tool${msg.feedback === 'down' ? ' active' : ''}`}
-                                aria-label="没帮助"
-                                onClick={() => setFeedback(msg.id, 'down')}
-                              >
-                                {msg.feedback === 'down' ? (
-                                  <CloseCircleOutlined />
-                                ) : (
-                                  <DislikeOutlined />
-                                )}
-                              </button>
-                            </Tooltip>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
+                messages.map((msg) => (
+                  <AgentMessage
+                    key={msg.id}
+                    msg={msg}
+                    activeUpdatedAt={active?.updatedAt ?? Date.now()}
+                    toolExpanded={toolExpanded}
+                    onToggleTool={(toolCallId, open) =>
+                      setToolExpanded((prev) => ({ ...prev, [toolCallId]: open }))
+                    }
+                    busy={busy}
+                    now={now}
+                    isLastAssistant={msg.id === lastAssistantId}
+                    onConfirm={(pending, approved) => handleConfirm(msg.id, pending, approved)}
+                    onCopy={(text) => void copyText(text)}
+                    onRegenerate={regenerate}
+                    onFeedback={setFeedback}
+                  />
+                ))
               )}
             </div>
 
@@ -1109,25 +787,13 @@ export function AgentChatWidget() {
       )}
 
       {!expanded && (
-        <Tooltip
-          title={
-            dragging ? undefined : open ? '收起管理员助手（可拖拽）' : '打开管理员助手（可拖拽）'
-          }
-          placement={fab.side === 'left' ? 'right' : 'left'}
-          open={dragging ? false : undefined}
-        >
-          <button
-            type="button"
-            className={`agent-chat-fab${dragging ? ' dragging' : ''}${open ? ' open' : ''}`}
-            aria-label="管理员助手"
-            title="拖拽可贴边，点击打开助手"
-            onPointerDown={onFabPointerDown}
-            onClick={onFabClick}
-          >
-            <AgentCoreIcon />
-            <span className="agent-chat-fab-glow" aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <AgentFab
+          fab={fab}
+          dragging={dragging}
+          open={open}
+          onPointerDown={onFabPointerDown}
+          onClick={onFabClick}
+        />
       )}
     </div>
   );
