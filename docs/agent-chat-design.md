@@ -1,5 +1,7 @@
 # 悬浮 AI 助手（Agent Chat）设计方案（管理员专属演示版）
 
+> **文档状态**：§0–§11 是初版设计稿，保留作为设计推演记录；其中若干条目与当前实现不同（如 `ENABLE_AGENT` 默认 `true`、路由限流 20/min、无 `clientMessageId` 幂等缓存、无 Worker 入站剥离、SSE 事件名与会话持久化方式等）。**当前事实以 §12 落地记录及源码为准。**
+
 > 目标：前端提供悬浮式流式对话组件；后端把现有 API 暴露为**工具列表**，由 LLM 选择工具；鉴权Cookie 贯穿整条链路，工具调用走自身 REST 路由，由路由自己的 `requirePermission` 判定权限并留下审计记录。
 >
 > 本方案不使用 MCP（MCP 是另一类外部能力接入协议）；这里的"工具"是后端 `app.inject` 可执行的内部 API 描述符。
@@ -374,3 +376,10 @@ x-request-id: <req.id>
 - 写请求未做 `clientMessageId` 幂等去重缓存；`clientMessageId` 仅用于绑定确认令牌，重复执行仍由令牌一次性消费与模型 `maxSteps=4` 控制。
 
 **本地启动验证**：`cd backend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 与 `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部通过（后端 16 文件 63 测试、前端 15 文件 49 测试）；`pnpm typecheck` 不依赖本机 Postgres，完整 `pnpm test` 的 DB 用例需要本机 Postgres 5433 运行。
+
+**§12.1 运行时加固（2026-12-30）**
+
+- 真实 LLM 超时：`provider.ts` 用 `AbortSignal.any([input.signal, AbortSignal.timeout(30_000)])` 组合客户端取消与服务端硬超时；`routes/agent.ts` 的 SSE 流补 15s `: ping` 心跳并在 `end()` / `close` 清理定时器，避免上游挂起或代理空闲断连。
+- 内部调用限流放行：`app.ts` 全局 `rateLimit` 配置 `allowList: (req) => isAgentInjected(req)`，内部 `app.inject` 不再与真实用户共享 `127.0.0.1` 的 100/min 配额；`src/index.ts` Worker 入站剥离 `x-agent-internal-token`；同步修复 `errorResponseBuilder` 被全局 `errorHandler` 吞成 500 的问题，限流现正确返回 429 `RATE_LIMITED`。
+- 确认跨重启恢复：`confirm-token.ts` 的 HMAC 载荷内嵌已签名的 `args` 并校验 `argsHash`；`conversation.ts` 台账缺失时凭签名令牌恢复待确认操作，配合进程内 `recoveredConsumed` 防重放；`routes/agent.ts` 与前端确认请求补带 `history`，重启或多实例下允许恢复会话并一次性完成确认。跨实例严格一次性消费仍需共享存储（本演示版可接受）。
+- 前端可维护性：`AgentChatWidget.tsx` 拆出 `agent-chat/` 目录（`model.ts`、`AgentSessionSidebar.tsx`、`AgentMessage.tsx`、`AgentToolTrace.tsx`、`AgentConfirmCard.tsx`、`AgentFab.tsx`），主文件从 1134 行降至 800 行，DOM 结构与交互保持不变。
