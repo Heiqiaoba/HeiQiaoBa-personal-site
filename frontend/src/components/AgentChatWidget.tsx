@@ -706,6 +706,8 @@ export function AgentChatWidget() {
         confirmToken: pending.token,
         approved,
         clientMessageId: pending.clientMessageId,
+        // 服务端重启或多实例时凭客户端历史恢复会话，避免确认按钮失效
+        history: historyFrom(messages),
       },
       convId,
       messageId,

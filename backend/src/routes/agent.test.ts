@@ -139,6 +139,52 @@ describe('Agent chat route', () => {
     expect(reuse.statusCode).toBe(400);
   });
 
+  it('后端重启后凭签名令牌与客户端历史仍可完成确认', async () => {
+    sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
+    const first = await send({ kind: 'message', message: '删除文章 abc123def456' });
+    const events = parseSse(first.body);
+    const token = String(events.find((e) => e.event === 'confirm_required')?.data.confirmToken);
+    const sessionId = String(events[0]?.data.sessionId);
+
+    // 新 Fastify 实例独享会话与待确认台账，等价于进程重启或落到另一个实例
+    const restarted = await buildApp();
+    await restarted.ready();
+    const payload = {
+      kind: 'confirm',
+      sessionId,
+      confirmToken: token,
+      approved: true,
+      history: [
+        { role: 'user', content: '删除文章 abc123def456' },
+        { role: 'assistant', content: '需要确认删除文章' },
+      ],
+    };
+    try {
+      const res = await restarted.inject({
+        method: 'POST',
+        url: '/api/v1/agent/chat',
+        headers: { cookie: 'session=admin-session' },
+        payload,
+      });
+      expect(res.statusCode).toBe(200);
+      const resumed = parseSse(res.body);
+      expect(resumed[0]?.data.resumed).toBe(true);
+      expect(
+        resumed.some((e) => e.event === 'tool_start' && e.data.name === 'admin_delete_note'),
+      ).toBe(true);
+
+      const reuse = await restarted.inject({
+        method: 'POST',
+        url: '/api/v1/agent/chat',
+        headers: { cookie: 'session=admin-session' },
+        payload,
+      });
+      expect(reuse.statusCode).toBe(400);
+    } finally {
+      await restarted.close();
+    }
+  });
+
   it('其他管理员不能消耗别人的确认令牌', async () => {
     sessionByCookie.set('admin-session', { userId: 'admin-1', sessionId: 's1', role: 'admin' });
     sessionByCookie.set('admin-session-b', { userId: 'admin-2', sessionId: 's2', role: 'admin' });

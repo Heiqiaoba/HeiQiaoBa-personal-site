@@ -103,6 +103,8 @@ export function createAgentConversation(options: AgentConversationOptions = {}):
   const confirmTtlMs = options.confirmTtlMs ?? DEFAULT_CONFIRM_TTL_MS;
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const maxHistory = options.maxHistory ?? DEFAULT_MAX_HISTORY;
+  /** 无台账（重启/多实例）恢复路径的进程内重放防护：token -> exp */
+  const recoveredConsumed = new Map<string, number>();
 
   function prune() {
     const current = now();
@@ -111,6 +113,9 @@ export function createAgentConversation(options: AgentConversationOptions = {}):
     }
     for (const [token, p] of store.pendingConfirms) {
       if (current > p.expiresAt) store.pendingConfirms.delete(token);
+    }
+    for (const [token, exp] of recoveredConsumed) {
+      if (current > exp) recoveredConsumed.delete(token);
     }
     if (store.sessions.size > maxSessions) {
       const oldest = [...store.sessions.values()]
@@ -153,14 +158,11 @@ export function createAgentConversation(options: AgentConversationOptions = {}):
       const existing = getSession(sessionId, userId);
       if (existing) return { ok: true, session: existing, resumed: false };
 
-      if (kind === 'confirm') {
-        return { ok: false, reason: 'session_missing' };
-      }
-      // 任何携带 sessionId 的回合都不得覆盖其他用户的同名会话（含 regenerate）
+      // 任何携带 sessionId 的回合都不得覆盖其他用户的同名会话（含 regenerate / confirm）
       if (input.sessionId && store.sessions.has(sessionId)) {
         return { ok: false, reason: 'session_conflict' };
       }
-      // 进程重启或超过 TTL 后，仅在客户端显式携带历史时允许重建会话
+      // 进程重启或超过 TTL 后，仅在客户端显式携带历史时允许重建会话（含确认回合）
       if (input.sessionId && !history?.length) {
         return { ok: false, reason: 'session_missing' };
       }
@@ -196,6 +198,7 @@ export function createAgentConversation(options: AgentConversationOptions = {}):
         toolCallId: input.toolCallId,
         toolName: input.toolName,
         clientMessageId: input.clientMessageId,
+        args: input.args,
         argsHash: hashConfirmArgs(input.args),
         exp: expiresAt,
       });
@@ -212,35 +215,60 @@ export function createAgentConversation(options: AgentConversationOptions = {}):
       return { token, expiresInMs: Math.max(0, expiresAt - now()), expiresAt };
     },
     consumeConfirm(input: ConfirmConsumeInput): ConfirmConsumeResult {
+      const current = now();
       // 先读台账再判过期：若先 prune 会把过期令牌误报成 invalid，丢失可观测性
       const candidate = store.pendingConfirms.get(input.confirmToken);
-      const current = now();
-      if (!candidate) return { ok: false, reason: 'invalid' };
-      if (current > candidate.expiresAt) {
+      if (candidate) {
+        if (current > candidate.expiresAt) {
+          store.pendingConfirms.delete(input.confirmToken);
+          return { ok: false, reason: 'expired' };
+        }
+        const payload = verifyConfirmToken(input.confirmToken, current);
+        if (!payload) return { ok: false, reason: 'invalid' };
+        const valid =
+          candidate.userId === input.userId &&
+          candidate.sessionId === input.sessionId &&
+          candidate.toolCallId === payload.toolCallId &&
+          candidate.toolName === payload.toolName &&
+          candidate.clientMessageId === input.clientMessageId &&
+          payload.userId === input.userId &&
+          payload.sessionId === input.sessionId &&
+          payload.clientMessageId === input.clientMessageId &&
+          payload.argsHash === hashConfirmArgs(candidate.args);
+        // 全部校验通过后才一次性消费，避免越权请求删掉合法用户的令牌；
+        // 本函数全程同步，两个并发消费不会在校验与删除之间交错
+        if (!valid) return { ok: false, reason: 'invalid' };
         store.pendingConfirms.delete(input.confirmToken);
-        return { ok: false, reason: 'expired' };
+        // 同时登记重放防护：台账删除后，同一实例内不得再经恢复路径消费该令牌
+        recoveredConsumed.set(input.confirmToken, payload.exp);
+        return { ok: true, pending: candidate };
       }
+      // 台账缺失（进程重启 / 多实例落到另一个实例）：凭自包含签名令牌恢复，
+      // 由进程内 recoveredConsumed 保证该实例内不会重复执行
       const payload = verifyConfirmToken(input.confirmToken, current);
       if (!payload) return { ok: false, reason: 'invalid' };
-      if (payload.exp < current) {
-        store.pendingConfirms.delete(input.confirmToken);
-        return { ok: false, reason: 'expired' };
+      if (
+        payload.userId !== input.userId ||
+        payload.sessionId !== input.sessionId ||
+        payload.clientMessageId !== input.clientMessageId ||
+        recoveredConsumed.has(input.confirmToken)
+      ) {
+        return { ok: false, reason: 'invalid' };
       }
-      const valid =
-        candidate.userId === input.userId &&
-        candidate.sessionId === input.sessionId &&
-        candidate.toolCallId === payload.toolCallId &&
-        candidate.toolName === payload.toolName &&
-        candidate.clientMessageId === input.clientMessageId &&
-        payload.userId === input.userId &&
-        payload.sessionId === input.sessionId &&
-        payload.clientMessageId === input.clientMessageId &&
-        payload.argsHash === hashConfirmArgs(candidate.args);
-      // 全部校验通过后才一次性消费，避免越权请求删掉合法用户的令牌；
-      // 本函数全程同步，两个并发消费不会在校验与删除之间交错
-      if (!valid) return { ok: false, reason: 'invalid' };
-      store.pendingConfirms.delete(input.confirmToken);
-      return { ok: true, pending: candidate };
+      recoveredConsumed.set(input.confirmToken, payload.exp);
+      return {
+        ok: true,
+        pending: {
+          token: input.confirmToken,
+          sessionId: payload.sessionId,
+          userId: payload.userId,
+          toolCallId: payload.toolCallId,
+          toolName: payload.toolName,
+          args: payload.args,
+          clientMessageId: payload.clientMessageId,
+          expiresAt: payload.exp,
+        },
+      };
     },
   };
 }

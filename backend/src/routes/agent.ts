@@ -54,6 +54,8 @@ const chatBodySchema = z.discriminatedUnion('kind', [
     sessionId: z.string().uuid(),
     confirmToken: z.string().min(8).max(1024),
     clientMessageId: z.string().max(100).optional(),
+    /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
+    history: historySchema,
     approved: z.boolean(),
   }),
 ]);

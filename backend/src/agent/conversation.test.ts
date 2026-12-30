@@ -169,7 +169,7 @@ describe('AgentConversation 生命周期', () => {
     expect(ok.ok).toBe(true);
   });
 
-  it('新存储实例模拟进程重启：旧令牌不可消费，但带历史可恢复会话', () => {
+  it('新存储实例模拟进程重启：自包含令牌可一次性消费，并带历史恢复会话', () => {
     const first = harness();
     const begun = first.conversation.beginTurn({ userId: USER, kind: 'message' });
     if (!begun.ok) throw new Error('begin failed');
@@ -179,23 +179,71 @@ describe('AgentConversation 生命周期', () => {
       toolCallId: 'call-1',
       toolName: 'delete_note',
       args: { slug: 'abc' },
+      clientMessageId: 'msg-1',
     });
     const second = harness({ store: createConversationStore() });
-    expect(
-      second.conversation.consumeConfirm({
-        userId: USER,
-        sessionId: begun.session.id,
-        confirmToken: issued.token,
-      }),
-    ).toEqual({ ok: false, reason: 'invalid' });
+    const input = {
+      userId: USER,
+      sessionId: begun.session.id,
+      confirmToken: issued.token,
+      clientMessageId: 'msg-1',
+    };
+    const consumed = second.conversation.consumeConfirm(input);
+    expect(consumed.ok).toBe(true);
+    if (consumed.ok) {
+      expect(consumed.pending.args).toEqual({ slug: 'abc' });
+      expect(consumed.pending.toolName).toBe('delete_note');
+    }
+    // 恢复路径同样只允许一次性消费，且跨用户/跨会话/跨消息仍拒绝
+    expect(second.conversation.consumeConfirm(input)).toEqual({ ok: false, reason: 'invalid' });
+    expect(second.conversation.consumeConfirm({ ...input, userId: OTHER })).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+    expect(second.conversation.consumeConfirm({ ...input, sessionId: 'other-session' })).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+    expect(second.conversation.consumeConfirm({ ...input, clientMessageId: 'msg-2' })).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
     const resumed = second.conversation.beginTurn({
       userId: USER,
-      kind: 'regenerate',
+      kind: 'confirm',
       sessionId: begun.session.id,
-      history: [{ role: 'user', content: '重来' }],
+      history: [{ role: 'user', content: '确认删除' }],
     });
     expect(resumed.ok).toBe(true);
     if (resumed.ok) expect(resumed.resumed).toBe(true);
+  });
+
+  it('篡改令牌内嵌参数或归属字段的签名会被拒绝', () => {
+    const { conversation } = harness();
+    const begun = conversation.beginTurn({ userId: USER, kind: 'message' });
+    if (!begun.ok) throw new Error('begin failed');
+    const issued = conversation.issueConfirm({
+      userId: USER,
+      sessionId: begun.session.id,
+      toolCallId: 'call-1',
+      toolName: 'delete_note',
+      args: { slug: 'abc' },
+    });
+    const [body, signature] = issued.token.split('.');
+    if (!body || !signature) throw new Error('invalid token');
+    const tamperedPayload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Record<
+      string,
+      unknown
+    >;
+    tamperedPayload.args = { slug: 'important-post' };
+    const tampered = `${Buffer.from(JSON.stringify(tamperedPayload)).toString('base64url')}.${signature}`;
+    expect(
+      conversation.consumeConfirm({
+        userId: USER,
+        sessionId: begun.session.id,
+        confirmToken: tampered,
+      }),
+    ).toEqual({ ok: false, reason: 'invalid' });
   });
 
   it('历史追加受 MAX_HISTORY 限制，regenerate 回退助手消息并返回最后一条用户消息', () => {

@@ -39,6 +39,8 @@ export type AgentChatRequest =
       confirmToken: string;
       approved: boolean;
       clientMessageId?: string;
+      /** 服务端会话缺失时用于恢复上下文，最多 30 条 */
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>;
     };
 
 export type AgentEvent =
