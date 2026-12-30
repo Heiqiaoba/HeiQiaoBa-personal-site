@@ -123,7 +123,10 @@ async function runOpenAiStep(input: {
         max_tokens: 1500,
         stream: true,
       }),
-      signal: input.signal ?? AbortSignal.timeout(30_000),
+      // 组合客户端取消与服务端硬超时：即便路由传入了 AbortSignal，上游挂起也不能无限占着 SSE 连接
+      signal: input.signal
+        ? AbortSignal.any([input.signal, AbortSignal.timeout(30_000)])
+        : AbortSignal.timeout(30_000),
     });
   } catch (err) {
     if (input.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {

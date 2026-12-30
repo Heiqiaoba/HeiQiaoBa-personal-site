@@ -78,6 +78,14 @@ function createSse(reply: FastifyReply): Sse {
   });
   reply.raw.flushHeaders();
   let ended = false;
+  // 15s 心跳：防止 Render / Cloudflare Worker 等中间层因空闲而掐断长流
+  const heartbeat = setInterval(() => {
+    if (ended || reply.raw.destroyed) return;
+    reply.raw.write(': ping\n\n');
+  }, 15_000);
+  heartbeat.unref?.();
+  const cleanup = () => clearInterval(heartbeat);
+  reply.raw.on('close', cleanup);
   return {
     send(event: string, data: unknown) {
       if (ended || reply.raw.destroyed) return;
@@ -86,6 +94,7 @@ function createSse(reply: FastifyReply): Sse {
     end() {
       if (ended) return;
       ended = true;
+      cleanup();
       if (!reply.raw.destroyed) reply.raw.end();
     },
     get ended() {
