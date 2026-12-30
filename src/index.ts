@@ -169,6 +169,8 @@ export default {
 
       const target = new URL(url.pathname + url.search, backend);
       const proxyRequest = new Request(target.toString(), request);
+      // 剥离 Agent 内部调用令牌，禁止外部客户端注入以污染审计来源
+      proxyRequest.headers.delete('x-agent-internal-token');
       // Host 头必须是后端域名，否则 Render 无法路由到正确的服务
       proxyRequest.headers.set('Host', new URL(backend).host);
 

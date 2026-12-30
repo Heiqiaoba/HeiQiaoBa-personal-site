@@ -18,6 +18,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { toNodeHandler } from 'better-auth/node';
 import Fastify from 'fastify';
+import { isAgentInjected } from './agent/internal-request.js';
 import { env, isProd } from './config/env.js';
 import { requestLogger } from './config/logger.js';
 import { auth } from './lib/auth.js';
@@ -97,11 +98,14 @@ export async function buildApp() {
   });
   // 全局限流 100/min；认证端点自身有更严的 20/min（见 lib/auth.ts），
   // 健康探针在路由上显式豁免（见 routes/health.ts）。
+  // Agent 内部 app.inject 携带进程随机令牌，放行以免与真实用户共享 127.0.0.1 配额桶。
   await app.register(rateLimit, {
     max: 100,
     timeWindow: '1 minute',
     keyGenerator: (req) => req.ip,
+    allowList: (req) => isAgentInjected(req),
     errorResponseBuilder: (req) => ({
+      statusCode: 429,
       error: { code: 'RATE_LIMITED', message: '请求过于频繁，请稍后重试' },
       requestId: req.id,
     }),

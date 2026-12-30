@@ -39,6 +39,28 @@ export function errorHandler(_error: FastifyError, req: FastifyRequest, reply: F
     return reply.status(400).send(body);
   }
 
+  // @fastify/rate-limit 等插件抛出的带 statusCode 的 HTTP 错误：
+  // 优先透传 errorResponseBuilder 提供的契约载荷，否则归一为 4xx 响应。
+  const statusCode = _error.statusCode;
+  if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
+    const payload = _error as FastifyError & { error?: ErrorResponse['error']; requestId?: string };
+    if (payload.error) {
+      return reply.status(statusCode).send({
+        error: payload.error,
+        requestId: payload.requestId ?? requestId,
+      } satisfies ErrorResponse);
+    }
+    const code = statusCode === 429 ? 'RATE_LIMITED' : (_error.code ?? 'BAD_REQUEST');
+    return reply.status(statusCode).send({
+      error: {
+        code,
+        message:
+          statusCode === 429 ? '请求过于频繁，请稍后重试' : error.message || 'Invalid request',
+      },
+      requestId,
+    } satisfies ErrorResponse);
+  }
+
   req.log.error({ err: error, requestId, path: req.url.split('?')[0] }, 'Unhandled error');
   const body: ErrorResponse = {
     error: { code: 'INTERNAL', message: 'Internal server error' },
